@@ -9,6 +9,11 @@ export interface ExtractedDocument {
 export async function extractTextFromFile(file: File): Promise<ExtractedDocument> {
   const fileName = file.name;
   const fileSize = formatFileSize(file.size);
+
+  if (!file || file.size === 0) {
+    throw new Error(`The uploaded file "${fileName}" is empty (0 bytes). Please upload a file containing lecture content.`);
+  }
+
   const extension = fileName.split('.').pop()?.toLowerCase() || '';
 
   const title = fileName
@@ -16,40 +21,51 @@ export async function extractTextFromFile(file: File): Promise<ExtractedDocument
     .replace(/[-_]/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 
-  try {
-    if (extension === 'pdf') {
-      return await extractTextFromPdf(file, title, fileName, fileSize);
-    } else if (['txt', 'md', 'csv', 'json'].includes(extension)) {
-      const text = await file.text();
-      return {
-        title,
-        extractedText: text,
-        pageCount: Math.max(1, Math.ceil(text.length / 2500)),
-        fileName,
-        fileSize
-      };
-    } else {
-      // DOCX, PPTX, or other formats: extract text or ascii stream
-      const text = await extractReadableStream(file);
-      return {
-        title,
-        extractedText: text || `Lecture content extracted from ${fileName}`,
-        pageCount: Math.max(1, Math.ceil(text.length / 2000)),
-        fileName,
-        fileSize
-      };
-    }
-  } catch (err) {
-    console.warn('Extraction fallback invoked:', err);
-    const fallback = await extractReadableStream(file);
-    return {
-      title,
-      extractedText: fallback || `Lecture content extracted from ${fileName}`,
-      pageCount: 1,
-      fileName,
-      fileSize
-    };
+  let rawExtractedText = '';
+  let pageCount = 1;
+
+  if (extension === 'pdf') {
+    const pdfResult = await extractTextFromPdf(file, title, fileName, fileSize);
+    rawExtractedText = pdfResult.extractedText;
+    pageCount = pdfResult.pageCount;
+  } else if (['txt', 'md', 'csv', 'json'].includes(extension)) {
+    rawExtractedText = await file.text();
+    pageCount = Math.max(1, Math.ceil(rawExtractedText.length / 2500));
+  } else {
+    // DOCX, PPTX, or other formats: extract text or ascii stream
+    rawExtractedText = await extractReadableStream(file);
+    pageCount = Math.max(1, Math.ceil(rawExtractedText.length / 2000));
   }
+
+  // Sanitize extracted text
+  const cleanedText = cleanExtractedText(rawExtractedText);
+
+  // Validate extracted content quality
+  const wordCount = cleanedText.split(/\s+/).filter((w) => w.length > 1).length;
+  if (cleanedText.length < 50 || wordCount < 10) {
+    throw new Error(
+      `Unable to extract meaningful text from "${fileName}". Please ensure the file contains readable lecture text and is not an image-only scan or empty document.`
+    );
+  }
+
+  return {
+    title,
+    extractedText: cleanedText,
+    pageCount,
+    fileName,
+    fileSize
+  };
+}
+
+function cleanExtractedText(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 async function extractTextFromPdf(
@@ -68,11 +84,11 @@ async function extractTextFromPdf(
       const numPages = pdfDoc.numPages;
 
       let extracted = '';
-      for (let pageNum = 1; pageNum <= Math.min(numPages, 30); pageNum++) {
+      for (let pageNum = 1; pageNum <= Math.min(numPages, 40); pageNum++) {
         const page = await pdfDoc.getPage(pageNum);
         const textContent = await page.getTextContent();
         // @ts-expect-error item is TextItem with str
-        const pageStr = textContent.items.map((i) => i.str || '').join(' ').trim();
+        const pageStr = textContent.items.map((i: any) => i.str || '').join(' ').trim();
         if (pageStr) {
           extracted += `--- Page ${pageNum} ---\n${pageStr}\n\n`;
         }
@@ -89,37 +105,46 @@ async function extractTextFromPdf(
       }
     }
   } catch (e) {
-    console.warn('PDF.js dynamic parsing fallback:', e);
+    console.warn('[PDF.js parser fallback]:', e);
   }
 
   // Second attempt: Native PDF stream & text chunk extractor
   const pdfStreamText = await extractPdfTextStream(file);
-  if (pdfStreamText.length > 50) {
+  if (pdfStreamText && pdfStreamText.trim().length > 40) {
     return {
       title,
-      extractedText: pdfStreamText,
+      extractedText: pdfStreamText.trim(),
       pageCount: Math.max(1, Math.ceil(pdfStreamText.length / 2000)),
       fileName,
       fileSize
     };
   }
 
-  return {
-    title,
-    extractedText: `Lecture Notes on ${title}\nExtracted from ${fileName}`,
-    pageCount: 1,
-    fileName,
-    fileSize
-  };
+  // Third attempt: extract printable ascii stream
+  const asciiStreamText = await extractReadableStream(file);
+  if (asciiStreamText && asciiStreamText.trim().length > 40) {
+    return {
+      title,
+      extractedText: asciiStreamText.trim(),
+      pageCount: Math.max(1, Math.ceil(asciiStreamText.length / 2000)),
+      fileName,
+      fileSize
+    };
+  }
+
+  throw new Error(`Unable to extract meaningful text from PDF file "${fileName}". Please ensure it contains selectable text.`);
 }
 
 // Dynamically load PDF.js script tag if needed
 function loadPdfJsFromCdn(): Promise<any> {
   return new Promise((resolve) => {
     // @ts-expect-error window.pdfjsLib
-    if (window.pdfjsLib) {
+    if (typeof window !== 'undefined' && window.pdfjsLib) {
       // @ts-expect-error window.pdfjsLib
       return resolve(window.pdfjsLib);
+    }
+    if (typeof document === 'undefined') {
+      return resolve(null);
     }
     const script = document.createElement('script');
     script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
@@ -157,7 +182,7 @@ async function extractPdfTextStream(file: File): Promise<string> {
         const strings = block.match(/\(([^)]+)\)/g);
         if (strings) {
           const line = strings.map((s) => s.slice(1, -1)).join(' ').trim();
-          if (line.length > 3) {
+          if (line.length > 2) {
             extracted += line + ' ';
             if (extracted.length % 1200 < 50) {
               extracted += `\n\n--- Page ${pageCounter++} ---\n`;
@@ -165,13 +190,12 @@ async function extractPdfTextStream(file: File): Promise<string> {
           }
         }
       }
-      if (extracted.trim().length > 60) {
+      if (extracted.trim().length > 40) {
         return extracted.trim();
       }
     }
 
-    // General printable stream fallback
-    return extractReadableStream(file);
+    return '';
   } catch {
     return '';
   }
@@ -180,10 +204,9 @@ async function extractPdfTextStream(file: File): Promise<string> {
 async function extractReadableStream(file: File): Promise<string> {
   try {
     const text = await file.text();
-    // Clean null bytes and control chars
     const cleaned = text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, ' ').replace(/\s+/g, ' ').trim();
     if (cleaned.length > 50) {
-      return cleaned.slice(0, 30000);
+      return cleaned.slice(0, 40000);
     }
   } catch {
     //
@@ -193,7 +216,7 @@ async function extractReadableStream(file: File): Promise<string> {
     const buffer = await file.arrayBuffer();
     const bytes = new Uint8Array(buffer);
     let str = '';
-    for (let i = 0; i < Math.min(bytes.length, 40000); i++) {
+    for (let i = 0; i < Math.min(bytes.length, 60000); i++) {
       const c = bytes[i];
       if ((c >= 32 && c <= 126) || c === 10 || c === 13) {
         str += String.fromCharCode(c);
@@ -202,10 +225,10 @@ async function extractReadableStream(file: File): Promise<string> {
     const words = str
       .split(/\s+/)
       .filter((w) => w.length > 2 && /^[a-zA-Z0-9_\-.,;:'"()]+$/.test(w))
-      .slice(0, 1500);
+      .slice(0, 2000);
     return words.join(' ');
   } catch {
-    return `Lecture document content: ${file.name}`;
+    return '';
   }
 }
 
