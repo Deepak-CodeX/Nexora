@@ -33,6 +33,7 @@ export function App() {
   const [processingStep, setProcessingStep] = useState<string>('Initializing analysis...');
   const [processingFileName, setProcessingFileName] = useState<string>('');
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [lastUploadedFile, setLastUploadedFile] = useState<File | null>(null);
 
   // Modals & Navigation Drawers
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
@@ -62,6 +63,7 @@ export function App() {
   const handleNavigateUpload = () => {
     setCurrentSession(null);
     setUploadError(null);
+    setLastUploadedFile(null);
     setCurrentView('upload');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -130,7 +132,8 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleProcessFile = async (file: File) => {
+  const handleProcessFile = async (file: File, forceOffline: boolean = false) => {
+    setLastUploadedFile(file);
     setCurrentSession(null);
     setUploadError(null);
     setActiveWorkspaceTab('notes');
@@ -141,14 +144,17 @@ export function App() {
     setProcessingStep('Validating file & reading lecture contents...');
 
     try {
+      // Step 1: Local extraction (Independent of Gemini)
       const extractedDoc = await extractTextFromFile(file);
 
+      // Step 2: AI or Dynamic generation
       const generated = await generateStudySession({
         title: extractedDoc.title,
         extractedText: extractedDoc.extractedText,
         fileName: extractedDoc.fileName,
         fileSize: extractedDoc.fileSize,
         pageCount: extractedDoc.pageCount,
+        forceOffline,
         onProgress: (step, progress) => {
           setProcessingStep(step);
           setProcessingProgress(progress);
@@ -250,7 +256,9 @@ export function App() {
 
               {currentView === 'upload' && (
                 <UploadView
-                  onProcessFile={handleProcessFile}
+                  onProcessFile={(file) => handleProcessFile(file, false)}
+                  onProcessOffline={(file) => handleProcessFile(file, true)}
+                  initialFile={lastUploadedFile}
                   onStartDemo={handleStartDemo}
                   initialError={uploadError}
                   onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}

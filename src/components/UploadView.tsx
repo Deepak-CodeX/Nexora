@@ -9,6 +9,8 @@ interface UploadViewProps {
   onProcessFile: (file: File) => void;
   onStartDemo: () => void;
   initialError?: string | null;
+  initialFile?: File | null;
+  onProcessOffline?: (file: File) => void;
   onOpenApiKeyModal?: () => void;
 }
 
@@ -16,9 +18,11 @@ export const UploadView: React.FC<UploadViewProps> = ({
   onProcessFile,
   onStartDemo,
   initialError,
+  initialFile,
+  onProcessOffline,
   onOpenApiKeyModal
 }) => {
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(initialFile || null);
   const [dragActive, setDragActive] = useState(false);
   const [displayedError, setDisplayedError] = useState<string | null>(initialError || null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -27,6 +31,13 @@ export const UploadView: React.FC<UploadViewProps> = ({
   useEffect(() => {
     setDisplayedError(initialError || null);
   }, [initialError]);
+
+  // Synchronize with incoming initialFile changes from props
+  useEffect(() => {
+    if (initialFile) {
+      setSelectedFile(initialFile);
+    }
+  }, [initialFile]);
 
   const clearErrors = () => {
     setDisplayedError(null);
@@ -189,35 +200,61 @@ export const UploadView: React.FC<UploadViewProps> = ({
               </button>
             </div>
 
-            {/* Action CTA Button */}
-            <Button
-              variant="primary"
-              size="lg"
-              onClick={handleSubmit}
-              className="w-full"
-              rightIcon={<ArrowRight className="w-4 h-4" />}
-            >
-              Generate Study Session
-            </Button>
+            {/* Action CTA Buttons */}
+            <div className="flex flex-col sm:flex-row items-center gap-3">
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={handleSubmit}
+                className="w-full sm:flex-1"
+                rightIcon={<ArrowRight className="w-4 h-4" />}
+              >
+                {displayedError ? 'Retry AI Generation' : 'Generate Study Session'}
+              </Button>
+
+              {onProcessOffline && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => {
+                    if (selectedFile) {
+                      clearErrors();
+                      onProcessOffline(selectedFile);
+                    }
+                  }}
+                  className="w-full sm:w-auto text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400"
+                  title="Generate structured study notes and quiz using local offline analysis engine without calling Gemini API"
+                >
+                  ⚡ Generate Offline
+                </Button>
+              )}
+            </div>
           </div>
         )}
 
-        {/* Error message */}
+        {/* Error message with preserved document banner */}
         {displayedError && (
-          <div className="mt-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-fadeIn">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600 dark:text-rose-400" />
-              <span>{displayedError}</span>
+          <div className="mt-4 p-4 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs space-y-2 animate-fadeIn">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
+                <div className="space-y-1">
+                  <span className="font-semibold block">{displayedError}</span>
+                  {selectedFile && (
+                    <span className="text-slate-600 dark:text-slate-400 block">
+                      Your document <strong>"{selectedFile.name}"</strong> is still loaded. You can retry with Gemini, switch to the offline engine, or update your API key.
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {onOpenApiKeyModal && (
+                  <Button variant="danger" size="xs" onClick={onOpenApiKeyModal}>
+                    Configure Key
+                  </Button>
+                )}
+              </div>
             </div>
-            {displayedError.toLowerCase().includes('api key') && onOpenApiKeyModal && (
-              <Button
-                variant="danger"
-                size="xs"
-                onClick={onOpenApiKeyModal}
-              >
-                Configure Key
-              </Button>
-            )}
           </div>
         )}
       </Card>

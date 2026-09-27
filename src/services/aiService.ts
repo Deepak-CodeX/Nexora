@@ -34,11 +34,12 @@ export interface GenerateSessionInput {
   fileSize: string;
   pageCount: number;
   apiKey?: string;
+  forceOffline?: boolean;
   onProgress?: (step: string, progress: number) => void;
 }
 
 export async function generateStudySession(input: GenerateSessionInput): Promise<StudySession> {
-  const { title, extractedText, fileName, fileSize, pageCount, apiKey, onProgress } = input;
+  const { title, extractedText, fileName, fileSize, pageCount, apiKey, forceOffline, onProgress } = input;
 
   // Validate extracted content quality
   if (!extractedText || extractedText.trim().length < 40) {
@@ -64,7 +65,7 @@ export async function generateStudySession(input: GenerateSessionInput): Promise
 
   let generatedData: { notes: RevisionNotes; quiz: QuizQuestion[] } | null = null;
 
-  if (resolvedKey.length > 10) {
+  if (!forceOffline && resolvedKey.length > 10) {
     onProgress?.('Analyzing document semantics with Google Gemini AI...', 65);
     console.log('[Nexora Pipeline] AI generation function called: Google Gemini with doc:', title);
     
@@ -80,7 +81,11 @@ export async function generateStudySession(input: GenerateSessionInput): Promise
   } else {
     // Dynamic content-grounded semantic analysis engine for zero-key / offline development
     onProgress?.('Analyzing lecture semantics & document structures...', 65);
-    console.log('[Nexora Pipeline] No API key detected. Running dynamic content-grounded semantic analysis engine on uploaded text.');
+    console.log(
+      forceOffline
+        ? '[Nexora Pipeline] Offline mode requested. Running dynamic content-grounded semantic analysis engine.'
+        : '[Nexora Pipeline] No API key detected. Running dynamic content-grounded semantic analysis engine on uploaded text.'
+    );
     await delay(600);
 
     onProgress?.('Formulating grounded practice quiz & revision notes...', 85);
@@ -182,8 +187,8 @@ Ensure "correctAnswer" is an integer index (0, 1, 2, or 3) corresponding to the 
 
   onProgress?.('Generating grounded practice quiz & revision notes with AI...', 80);
 
-  // Attempt models with fallbacks: gemini-2.0-flash -> gemini-1.5-flash -> gemini-2.0-flash-lite
-  const models = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.0-flash-lite'];
+  // Supported Gemini models: Primary (gemini-3.8-flash) with lightweight fallback (gemini-3.5-flash-lite)
+  const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
   let lastError: Error | null = null;
 
   for (const model of models) {
@@ -214,13 +219,14 @@ Ensure "correctAnswer" is an integer index (0, 1, 2, or 3) corresponding to the 
 
       if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(`Gemini API returned status ${response.status}: ${errorText}`);
+        console.warn(`[Nexora AI] Model "${model}" failed (status ${response.status}): ${errorText}`);
+        throw new Error(`Gemini API returned status ${response.status} for model "${model}": ${errorText}`);
       }
 
       const resJson = await response.json();
       const rawOutput = resJson.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawOutput) {
-        throw new Error('Empty response received from Gemini API');
+        throw new Error(`Empty response received from Gemini API using model "${model}"`);
       }
 
       const parsed = parseAndNormalizeAiJson(rawOutput, docTitle);
@@ -228,14 +234,19 @@ Ensure "correctAnswer" is an integer index (0, 1, 2, or 3) corresponding to the 
     } catch (err: any) {
       console.warn(`[Nexora AI] Model ${model} attempt failed:`, err?.message || err);
       lastError = err;
-      // If error is 400 or invalid key, don't keep trying other models with bad key
+      // If error is 400 with invalid key or 403, don't keep trying other models with bad key
       if (err?.message?.includes('API_KEY_INVALID') || err?.message?.includes('403')) {
         break;
       }
     }
   }
 
-  throw lastError || new Error('All Gemini API model invocations failed.');
+  throw (
+    lastError ||
+    new Error(
+      `All configured Gemini models (${models.join(', ')}) failed. Please check your API key, or process the document with the Offline Engine.`
+    )
+  );
 }
 
 function parseAndNormalizeAiJson(

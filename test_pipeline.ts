@@ -291,6 +291,9 @@ async function runTests() {
     if (capturedUrl.includes('?key=')) {
       throw new Error('Test E Failed: API key was exposed in URL query string!');
     }
+    if (!capturedUrl.includes('gemini-3.8-flash')) {
+      throw new Error(`Test E Failed: Expected primary model gemini-3.8-flash, got: ${capturedUrl}`);
+    }
     if (capturedHeaders['x-goog-api-key'] !== testKey) {
       throw new Error('Test E Failed: x-goog-api-key header was not set correctly!');
     }
@@ -298,9 +301,76 @@ async function runTests() {
       throw new Error('Test E Failed: AI response was not parsed correctly!');
     }
     console.log('✓ Gemini API request headers verified: API key passed via "x-goog-api-key"');
-    console.log('✓ Gemini API URL verified: Zero keys exposed in URL query string');
+    console.log('✓ Gemini API URL verified: Uses supported primary model "gemini-3.8-flash"');
     console.log('✓ Mock AI response parsed and normalized into StudySession successfully');
-    console.log('✓ TEST E PASSED: Live API path verified deterministically without external network dependency.\n');
+
+    // Test E.2: Verify automatic fallback to gemini-3.5-flash-lite when primary model returns 404
+    const attemptedModels: string[] = [];
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const urlStr = String(url);
+      if (urlStr.includes('gemini-3.8-flash')) {
+        attemptedModels.push('gemini-3.8-flash');
+        return {
+          ok: false,
+          status: 404,
+          statusText: 'NOT_FOUND',
+          text: async () => JSON.stringify({ error: { message: 'models/gemini-3.8-flash is not found' } })
+        } as unknown as Response;
+      }
+      if (urlStr.includes('gemini-3.5-flash-lite')) {
+        attemptedModels.push('gemini-3.5-flash-lite');
+        const fallbackResp = {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      notes: {
+                        subject: 'Fallback Physics',
+                        title: 'Fallback Mechanics',
+                        overview: 'Overview from fallback model.',
+                        keyConcepts: [{ id: 'c1', title: 'Energy', summary: 'E = mc^2', sourceReference: 'Page 2' }],
+                        definitions: [{ term: 'Work', definition: 'Force times distance', importance: 'High', sourceReference: 'Page 2' }],
+                        coreExplanations: [{ id: 's1', heading: 'Work Energy Theorem', content: 'Details', sourceReference: 'Page 2' }],
+                        examEssentials: [{ tip: 'Check signs', trapToAvoid: 'Negative work', frequentlyTested: true, sourceReference: 'Page 2' }],
+                        quickRecap: ['Recap']
+                      },
+                      quiz: [{ id: 'q1', question: 'What is work?', options: ['F * d', 'm * a', 'v / t', 'p * v'], correctAnswer: 0, explanation: 'W = F * d', topic: 'Work', sourceReference: 'Page 2' }]
+                    })
+                  }
+                ]
+              }
+            }
+          ]
+        };
+        return {
+          ok: true,
+          status: 200,
+          json: async () => fallbackResp,
+          text: async () => JSON.stringify(fallbackResp)
+        } as unknown as Response;
+      }
+      return { ok: false, status: 500, text: async () => 'Unknown model' } as unknown as Response;
+    }) as typeof fetch;
+
+    const fallbackSession = await generateStudySession({
+      title: 'Fallback Physics',
+      extractedText: 'Work is force times displacement along the path of motion.',
+      fileName: 'Fallback_Physics.txt',
+      fileSize: '1 KB',
+      pageCount: 1,
+      apiKey: testKey
+    });
+
+    if (!attemptedModels.includes('gemini-3.8-flash') || !attemptedModels.includes('gemini-3.5-flash-lite')) {
+      throw new Error(`Test E.2 Failed: Fallback model was not invoked! Attempted: ${attemptedModels.join(', ')}`);
+    }
+    if (fallbackSession.notes.subject !== 'Fallback Physics') {
+      throw new Error('Test E.2 Failed: Fallback session data was not parsed properly');
+    }
+    console.log('✓ Automatic failover verified: 404 on primary model successfully fell back to "gemini-3.5-flash-lite"');
+    console.log('✓ TEST E PASSED: Live API path & model fallback verified deterministically without external network dependency.\n');
     passedTests++;
   } finally {
     globalThis.fetch = originalFetch;
