@@ -26,6 +26,7 @@ export function App() {
   const [processingProgress, setProcessingProgress] = useState<number>(0);
   const [processingStep, setProcessingStep] = useState<string>('Initializing analysis...');
   const [processingFileName, setProcessingFileName] = useState<string>('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   // API Key modal
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
@@ -39,6 +40,7 @@ export function App() {
   const handleNavigateDashboard = () => {
     setCurrentView('dashboard');
     setCurrentSession(null);
+    setUploadError(null);
   };
 
   const handleOpenSession = (session: StudySession, tab: WorkspaceTab = 'notes') => {
@@ -59,6 +61,8 @@ export function App() {
   };
 
   const handleNewSession = () => {
+    setCurrentSession(null);
+    setUploadError(null);
     setCurrentView('upload');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -98,10 +102,15 @@ export function App() {
   };
 
   const handleProcessFile = async (file: File) => {
+    // 1. Immediately clear any existing session state to prevent stale data
+    setCurrentSession(null);
+    setUploadError(null);
+    setInitialWorkspaceTab('notes');
+
     setProcessingFileName(file.name);
     setCurrentView('processing');
     setProcessingProgress(10);
-    setProcessingStep('Extracting text content and lecture slides...');
+    setProcessingStep('Validating file & reading lecture contents...');
 
     try {
       const extractedDoc = await extractTextFromFile(file);
@@ -124,9 +133,10 @@ export function App() {
       setInitialWorkspaceTab('notes');
       setCurrentView('workspace');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) {
-      console.error('Failed to generate study session:', err);
-      alert('An error occurred while generating the study session. Please try again or test the instant demo.');
+    } catch (err: any) {
+      console.error('[Nexora App] Processing failed:', err);
+      const message = err?.message || 'An error occurred while processing the document.';
+      setUploadError(message);
       setCurrentView('upload');
     }
   };
@@ -170,6 +180,8 @@ export function App() {
           <UploadView
             onProcessFile={handleProcessFile}
             onStartDemo={handleStartDemo}
+            initialError={uploadError}
+            onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
           />
         )}
 

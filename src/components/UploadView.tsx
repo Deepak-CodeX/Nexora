@@ -1,17 +1,27 @@
 import React, { useState, useRef } from 'react';
-import { UploadCloud, FileText, CheckCircle, AlertCircle, Trash2, ArrowRight, Zap, Sparkles, FileCode, Shield } from 'lucide-react';
+import { UploadCloud, FileText, CheckCircle, AlertCircle, Trash2, ArrowRight, Zap, Sparkles, Shield } from 'lucide-react';
 import { formatFileSize } from '../services/documentExtractor';
 
 interface UploadViewProps {
   onProcessFile: (file: File) => void;
   onStartDemo: () => void;
+  initialError?: string | null;
+  onOpenApiKeyModal?: () => void;
 }
 
-export const UploadView: React.FC<UploadViewProps> = ({ onProcessFile, onStartDemo }) => {
+export const UploadView: React.FC<UploadViewProps> = ({
+  onProcessFile,
+  onStartDemo,
+  initialError,
+  onOpenApiKeyModal
+}) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [customError, setCustomError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const error = customError ?? initialError ?? null;
+  const setError = (err: string | null) => setCustomError(err);
 
   const allowedExtensions = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'txt', 'md'];
 
@@ -182,9 +192,20 @@ export const UploadView: React.FC<UploadViewProps> = ({ onProcessFile, onStartDe
 
         {/* Error message */}
         {error && (
-          <div className="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2 animate-fadeIn">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{error}</span>
+          <div className="mt-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-fadeIn">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600" />
+              <span>{error}</span>
+            </div>
+            {error.toLowerCase().includes('api key') && onOpenApiKeyModal && (
+              <button
+                type="button"
+                onClick={onOpenApiKeyModal}
+                className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold self-start sm:self-auto transition-colors"
+              >
+                Configure Key
+              </button>
+            )}
           </div>
         )}
       </div>
