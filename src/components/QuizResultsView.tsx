@@ -27,6 +27,8 @@ interface QuizResultsViewProps {
   quiz: QuizQuestion[];
   lectureTitle: string;
   onRetakeQuiz: () => void;
+  onGenerateFreshQuiz?: () => void;
+  onRemediateWeakConcepts?: () => void;
   onNavigateToSection: (sectionId: string) => void;
   onReviewAllNotes: () => void;
   onStartTargetedQuiz?: (mode: QuizLearningMode) => void;
@@ -38,6 +40,8 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
   quiz,
   lectureTitle,
   onRetakeQuiz,
+  onGenerateFreshQuiz,
+  onRemediateWeakConcepts,
   onNavigateToSection,
   onReviewAllNotes,
   onStartTargetedQuiz,
@@ -135,7 +139,7 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
           </div>
 
           {/* Quick Actions */}
-          <div className="flex items-center gap-3 flex-shrink-0 no-print">
+          <div className="flex flex-wrap items-center gap-3 flex-shrink-0 no-print">
             <Button
               variant="secondary"
               size="sm"
@@ -144,13 +148,23 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
             >
               Print Results
             </Button>
+            {onGenerateFreshQuiz && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={onGenerateFreshQuiz}
+                leftIcon={<Sparkles className="w-3.5 h-3.5 text-amber-300" />}
+              >
+                New Questions Quiz
+              </Button>
+            )}
             <Button
-              variant="primary"
+              variant={onGenerateFreshQuiz ? 'outline' : 'primary'}
               size="sm"
               onClick={onRetakeQuiz}
               leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
             >
-              Retake Quiz
+              Retake Same
             </Button>
           </div>
         </div>

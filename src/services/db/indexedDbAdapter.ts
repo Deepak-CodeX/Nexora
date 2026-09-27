@@ -4,7 +4,7 @@
  */
 
 export const DB_NAME = 'nexora_academic_os';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const STORES = {
   DOCUMENTS: 'documents',
@@ -13,7 +13,11 @@ export const STORES = {
   STUDY_SESSIONS: 'study_sessions',
   KNOWLEDGE_CONCEPTS: 'knowledge_concepts',
   CONCEPT_GRAPH_EDGES: 'concept_graph_edges',
-  TOPIC_GRAPHS: 'topic_graphs'
+  TOPIC_GRAPHS: 'topic_graphs',
+  // Phase 4C Assessment Intelligence Stores
+  QUESTION_ATTEMPTS: 'question_attempts',
+  QUIZ_SESSIONS: 'quiz_sessions',
+  ASSESSMENT_RESULTS: 'assessment_results'
 } as const;
 
 export type StoreName = (typeof STORES)[keyof typeof STORES];
@@ -61,12 +65,24 @@ class IndexedDbAdapter {
             chunkStore.createIndex('pageNumber', 'pageNumber', { unique: false });
           }
 
-          // 3. Question Bank Store (Polymorphic Academic Questions)
+          // 3. Question Bank Store (Polymorphic Academic Questions & Phase 4C Extended Questions)
           if (!db.objectStoreNames.contains(STORES.QUESTION_BANK)) {
             const qStore = db.createObjectStore(STORES.QUESTION_BANK, { keyPath: 'id' });
             qStore.createIndex('documentId', 'documentId', { unique: false });
             qStore.createIndex('topicId', 'topicId', { unique: false });
+            qStore.createIndex('conceptId', 'conceptId', { unique: false });
+            qStore.createIndex('cognitiveLevel', 'cognitiveLevel', { unique: false });
             qStore.createIndex('type', 'type', { unique: false });
+          } else {
+            const qStore = (event.target as IDBOpenDBRequest).transaction?.objectStore(STORES.QUESTION_BANK);
+            if (qStore) {
+              if (!qStore.indexNames.contains('conceptId')) {
+                qStore.createIndex('conceptId', 'conceptId', { unique: false });
+              }
+              if (!qStore.indexNames.contains('cognitiveLevel')) {
+                qStore.createIndex('cognitiveLevel', 'cognitiveLevel', { unique: false });
+              }
+            }
           }
 
           // 4. Study Sessions Store (Legacy & Full Session Projections)
@@ -96,6 +112,32 @@ class IndexedDbAdapter {
           if (!db.objectStoreNames.contains(STORES.TOPIC_GRAPHS)) {
             const topicGraphStore = db.createObjectStore(STORES.TOPIC_GRAPHS, { keyPath: 'id' });
             topicGraphStore.createIndex('documentId', 'documentId', { unique: false });
+          }
+
+          // 8. Phase 4C: Question Attempts Store
+          if (!db.objectStoreNames.contains(STORES.QUESTION_ATTEMPTS)) {
+            const attemptStore = db.createObjectStore(STORES.QUESTION_ATTEMPTS, { keyPath: 'id' });
+            attemptStore.createIndex('questionId', 'questionId', { unique: false });
+            attemptStore.createIndex('conceptId', 'conceptId', { unique: false });
+            attemptStore.createIndex('documentId', 'documentId', { unique: false });
+            attemptStore.createIndex('quizSessionId', 'quizSessionId', { unique: false });
+            attemptStore.createIndex('attemptedAt', 'attemptedAt', { unique: false });
+          }
+
+          // 9. Phase 4C: Quiz Sessions Store
+          if (!db.objectStoreNames.contains(STORES.QUIZ_SESSIONS)) {
+            const sessionStore = db.createObjectStore(STORES.QUIZ_SESSIONS, { keyPath: 'id' });
+            sessionStore.createIndex('documentId', 'documentId', { unique: false });
+            sessionStore.createIndex('startedAt', 'startedAt', { unique: false });
+            sessionStore.createIndex('status', 'status', { unique: false });
+          }
+
+          // 10. Phase 4C: Assessment Results Evidence Store
+          if (!db.objectStoreNames.contains(STORES.ASSESSMENT_RESULTS)) {
+            const resStore = db.createObjectStore(STORES.ASSESSMENT_RESULTS, { keyPath: 'id' });
+            resStore.createIndex('documentId', 'documentId', { unique: false });
+            resStore.createIndex('quizSessionId', 'quizSessionId', { unique: false });
+            resStore.createIndex('completedAt', 'completedAt', { unique: false });
           }
         };
 

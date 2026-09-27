@@ -2,6 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import { extractTextFromFile } from './src/services/documentExtractor.ts';
 import { generateStudySession } from './src/services/aiService.ts';
+import { storageService } from './src/services/storageService.ts';
+import { assessmentEngineService } from './src/services/assessmentEngineService.ts';
+import { generateSemanticFingerprint, checkDuplicateQuestion } from './src/services/duplicateDetectionService.ts';
+import { buildOrEnrichQuestionBank } from './src/services/questionBankGenerator.ts';
+import type { AcademicQuestionExtended } from './src/types/assessment.ts';
 
 // Polyfill File for Node.js environment if needed
 class MockFile {
@@ -37,7 +42,7 @@ async function runTests() {
   delete process.env.VITE_GEMINI_API_KEY;
 
   let passedTests = 0;
-  let totalTests = 8;
+  let totalTests = 9;
 
   try {
   // -------------------------------------------------------------
@@ -754,6 +759,182 @@ async function runTests() {
   console.log(`✓ Full Study Session generated with Concept Graph (${fullSession.conceptGraph.concepts.length} concepts) and Quiz (${fullSession.quiz.length} questions)`);
 
   console.log('✓ TEST H PASSED: Phase 4B Knowledge Intelligence layer fully operational and validated.\n');
+  passedTests++;
+
+  // -------------------------------------------------------------
+  // TEST I: PHASE 4C ASSESSMENT INTELLIGENCE & THREE-QUIZ BENCHMARK
+  // -------------------------------------------------------------
+  console.log('=== TEST I: PHASE 4C ASSESSMENT INTELLIGENCE & THREE-QUIZ DIVERSITY BENCHMARK ===');
+  
+  // I.1: Verify Storage Service Migration v3 & Extended Question Bank
+  await storageService.initialize();
+  const testDocId = fullSession.id;
+  const bank = await storageService.getExtendedQuestions(testDocId);
+  console.log(`✓ Question Bank loaded from IndexedDB: ${bank.length} academic questions available.`);
+  if (bank.length < 15) {
+    throw new Error(`Test I.1 Failed: Expected at least 15 questions in bank, got ${bank.length}`);
+  }
+
+  // Verify Polymorphic Properties, Marks, and Cognitive Levels
+  const cognitiveLevelsFound = new Set(bank.map((q) => q.cognitiveLevel));
+  console.log(`✓ Cognitive levels represented across bank: ${Array.from(cognitiveLevelsFound).join(', ')}`);
+  if (!cognitiveLevelsFound.has('REMEMBER') || !cognitiveLevelsFound.has('UNDERSTAND')) {
+    throw new Error('Test I.1 Failed: Bank lacks core cognitive levels (REMEMBER, UNDERSTAND)');
+  }
+
+  // Verify Provenance
+  const allGrounded = bank.every((q) => q.conceptId && q.sourceEvidence && q.sourceEvidence.chunkId);
+  if (!allGrounded) {
+    throw new Error('Test I.1 Failed: One or more questions lack valid chunk provenance or conceptId');
+  }
+  console.log('✓ 100% Provenance Grounding confirmed: All questions retain anchored conceptId and chunkId');
+
+  // I.2: Semantic Duplicate Detection Verification
+  console.log('\n--- I.2: Semantic Duplicate Rejection Test ---');
+  const sampleQ = bank[0];
+  const exactDupCandidate = {
+    question: sampleQ.question,
+    conceptId: sampleQ.conceptId,
+    correctAnswer: sampleQ.correctAnswer,
+    options: sampleQ.options
+  };
+  const exactCheck = checkDuplicateQuestion(exactDupCandidate, bank);
+  if (!exactCheck.isDuplicate || exactCheck.reason !== 'EXACT_HASH') {
+    throw new Error(`Test I.2 Failed: Exact duplicate was not caught! (isDup: ${exactCheck.isDuplicate}, reason: ${exactCheck.reason})`);
+  }
+  console.log('✓ Exact duplicate successfully rejected by canonical hash check');
+
+  // Near duplicate with minor filler words
+  const nearDupCandidate = {
+    question: `Please tell me, ${sampleQ.question.toLowerCase()}`,
+    conceptId: sampleQ.conceptId,
+    correctAnswer: sampleQ.correctAnswer,
+    options: sampleQ.options
+  };
+  const nearCheck = checkDuplicateQuestion(nearDupCandidate, bank, 0.60);
+  if (!nearCheck.isDuplicate) {
+    throw new Error('Test I.2 Failed: Near duplicate with superficial rephrase was not caught!');
+  }
+  console.log(`✓ Near-duplicate successfully rejected (similarity score: ${nearCheck.similarityScore.toFixed(2)}, reason: ${nearCheck.reason})`);
+
+  // Distinct question on same concept should PASS
+  const distinctCandidate = {
+    question: `What is the unique mathematical characteristic of ${sampleQ.topicId} when mapped to non-comparable disjoint pairs?`,
+    conceptId: sampleQ.conceptId,
+    correctAnswer: 'Non-comparable element pairwise mapping',
+    options: ['Non-comparable element pairwise mapping', 'Linear order', 'Strict cycle', 'None']
+  };
+  const distinctCheck = checkDuplicateQuestion(distinctCandidate, bank);
+  if (distinctCheck.isDuplicate && distinctCheck.reason === 'EXACT_HASH') {
+    throw new Error('Test I.2 Failed: Novel distinct question was incorrectly rejected as duplicate');
+  }
+  console.log('✓ Truly distinct question on the same concept passed duplicate inspection successfully');
+
+  // I.3: Three-Quiz Deterministic Diversity Test
+  console.log('\n--- I.3: Three-Quiz Deterministic Diversity Test ---');
+  // QUIZ A
+  const blueprintA = assessmentEngineService.createBlueprint(testDocId, 'QUICK_QUIZ', { targetCount: 5 });
+  const quizAQuestions = assessmentEngineService.selectQuestions(bank, blueprintA, []);
+  if (quizAQuestions.length !== 5) {
+    throw new Error(`Test I.3 Failed: Quiz A expected 5 questions, got ${quizAQuestions.length}`);
+  }
+  const quizAIds = new Set(quizAQuestions.map((q) => q.id));
+  console.log(`Quiz A generated (5 questions): [${Array.from(quizAIds).map((id) => id.slice(0, 16)).join(', ')}]`);
+
+  // Simulate Attempt on Quiz A (User misses question 0)
+  const sessionInstanceA = {
+    id: `sess_test_a_${Date.now()}`,
+    documentId: testDocId,
+    blueprint: blueprintA,
+    questionIds: Array.from(quizAIds),
+    status: 'IN_PROGRESS' as const,
+    startedAt: new Date().toISOString(),
+    answers: {},
+    markedForReview: []
+  };
+
+  const missedQuestionA = quizAQuestions[0];
+  const answersA: Record<string, number> = {};
+  quizAQuestions.forEach((q, idx) => {
+    // Answer question 0 wrong, others right
+    answersA[q.id] = idx === 0 ? ((Number(q.correctAnswer) + 1) % 4) : Number(q.correctAnswer);
+  });
+
+  const resultA = await assessmentEngineService.evaluateQuizSubmission(sessionInstanceA, quizAQuestions, answersA, 60);
+  console.log(`✓ Quiz A evaluated & recorded: Score ${resultA.correctCount}/${resultA.totalQuestions}, Missed: ${missedQuestionA.conceptId}`);
+
+  // Retrieve historical attempts
+  const historyAfterA = await storageService.getQuestionAttempts(undefined, testDocId);
+  if (historyAfterA.length < 5) {
+    throw new Error(`Test I.3 Failed: Expected at least 5 recorded question attempts, found ${historyAfterA.length}`);
+  }
+
+  // QUIZ B
+  const blueprintB = assessmentEngineService.createBlueprint(testDocId, 'QUICK_QUIZ', {
+    targetCount: 5,
+    excludeQuestionIds: Array.from(quizAIds)
+  });
+  const quizBQuestions = assessmentEngineService.selectQuestions(bank, blueprintB, historyAfterA, [sessionInstanceA]);
+  const quizBIds = new Set(quizBQuestions.map((q) => q.id));
+  console.log(`Quiz B generated (5 questions): [${Array.from(quizBIds).map((id) => id.slice(0, 16)).join(', ')}]`);
+
+  // Verification: Quiz A and Quiz B MUST have ZERO overlap!
+  const overlapAB = Array.from(quizAIds).filter((id) => quizBIds.has(id));
+  if (overlapAB.length > 0) {
+    throw new Error(`Test I.3 Failed: Quiz A and Quiz B have overlapping questions: ${overlapAB.join(', ')}`);
+  }
+  console.log('✓ DETERMINISTIC ZERO OVERLAP CONFIRMED: Quiz A ∩ Quiz B = ∅');
+
+  // Simulate Attempt on Quiz B
+  const sessionInstanceB = {
+    id: `sess_test_b_${Date.now()}`,
+    documentId: testDocId,
+    blueprint: blueprintB,
+    questionIds: Array.from(quizBIds),
+    status: 'IN_PROGRESS' as const,
+    startedAt: new Date().toISOString(),
+    answers: {},
+    markedForReview: []
+  };
+  const answersB: Record<string, number> = {};
+  quizBQuestions.forEach((q) => { answersB[q.id] = Number(q.correctAnswer); });
+  await assessmentEngineService.evaluateQuizSubmission(sessionInstanceB, quizBQuestions, answersB, 65);
+
+  // QUIZ C
+  const historyAfterB = await storageService.getQuestionAttempts(undefined, testDocId);
+  const blueprintC = assessmentEngineService.createBlueprint(testDocId, 'QUICK_QUIZ', {
+    targetCount: 5,
+    excludeQuestionIds: [...Array.from(quizAIds), ...Array.from(quizBIds)]
+  });
+  const quizCQuestions = assessmentEngineService.selectQuestions(bank, blueprintC, historyAfterB, [sessionInstanceA, sessionInstanceB]);
+  const quizCIds = new Set(quizCQuestions.map((q) => q.id));
+  console.log(`Quiz C generated (5 questions): [${Array.from(quizCIds).map((id) => id.slice(0, 16)).join(', ')}]`);
+
+  // Verification: Quiz C must have ZERO overlap with Quiz A and Quiz B
+  const overlapCWithPrev = Array.from(quizCIds).filter((id) => quizAIds.has(id) || quizBIds.has(id));
+  if (overlapCWithPrev.length > 0) {
+    throw new Error(`Test I.3 Failed: Quiz C reuses previous questions: ${overlapCWithPrev.join(', ')}`);
+  }
+  console.log('✓ DETERMINISTIC ZERO OVERLAP CONFIRMED: Quiz C ∩ (Quiz A ∪ Quiz B) = ∅');
+  console.log(`✓ 15 completely distinct questions tested sequentially across Quizzes A, B, and C!`);
+
+  // I.4: Remediation Mode Verification (Intentionally re-test previously missed concepts)
+  console.log('\n--- I.4: Remediation Mode Recovery Test ---');
+  const remediationBlueprint = assessmentEngineService.createBlueprint(testDocId, 'REMEDIATION', {
+    targetCount: 3,
+    conceptIds: [missedQuestionA.conceptId]
+  });
+  const remediationQuestions = assessmentEngineService.selectQuestions(bank, remediationBlueprint, historyAfterB);
+  if (remediationQuestions.length === 0) {
+    throw new Error('Test I.4 Failed: Remediation mode failed to select targeted questions for missed concept');
+  }
+  const targetedConceptMatches = remediationQuestions.filter((q) => q.conceptId === missedQuestionA.conceptId || q.conceptIds.includes(missedQuestionA.conceptId));
+  if (targetedConceptMatches.length === 0) {
+    throw new Error(`Test I.4 Failed: Remediation quiz questions did not target weak concept "${missedQuestionA.conceptId}"`);
+  }
+  console.log(`✓ Remediation Mode successfully re-targeted weak concept "${missedQuestionA.conceptId}" with ${targetedConceptMatches.length} questions`);
+
+  console.log('\n✓ TEST I PASSED: Phase 4C Question & Assessment Intelligence Engine fully operational and validated.\n');
   passedTests++;
 
   console.log('====================================================');

@@ -13,11 +13,13 @@ import {
   Layers,
   ArrowRight
 } from 'lucide-react';
-import type { StudySession, WorkspaceTab, QuizResult, SessionLearningState, QuizLearningMode } from '../types';
+import type { StudySession, WorkspaceTab, QuizResult, SessionLearningState, QuizLearningMode, QuizQuestion } from '../types';
 import { RevisionNotesView } from './RevisionNotesView';
 import { PracticeQuizView } from './PracticeQuizView';
 import { QuizResultsView } from './QuizResultsView';
 import { SourceInspectorModal } from './SourceInspectorModal';
+import { storageService } from '../services/storageService';
+import { assessmentEngineService } from '../services/assessmentEngineService';
 
 interface StudySessionViewProps {
   session: StudySession;
@@ -42,6 +44,14 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
 
   const [activeQuizMode, setActiveQuizMode] = useState<QuizLearningMode>('standard');
   const [showSourceModal, setShowSourceModal] = useState<boolean>(false);
+  const [dynamicQuiz, setDynamicQuiz] = useState<QuizQuestion[]>(session.quiz || []);
+
+  // Update dynamicQuiz when session changes
+  useEffect(() => {
+    if (session.quiz && session.quiz.length > 0) {
+      setDynamicQuiz(session.quiz);
+    }
+  }, [session.id]);
 
   useEffect(() => {
     if (currentTab) {
@@ -62,8 +72,57 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSubmitQuiz = (results: QuizResult) => {
+  const handleSubmitQuiz = async (results: QuizResult) => {
     onUpdateQuizResults(results);
+
+    // Phase 4C: Asynchronously record QuestionAttempt events and QuizSessionInstance
+    try {
+      const bank = await storageService.getExtendedQuestions(session.id);
+      const questionMap = new Map(bank.map((q) => [q.id, q]));
+      const now = new Date().toISOString();
+      const sessionId = `qsess_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+
+      const attempts = Object.entries(results.answers).map(([qId, ans]) => {
+        const qDef = questionMap.get(qId);
+        const isCorrect = qDef
+          ? (typeof qDef.correctAnswer === 'number' ? Number(ans) === qDef.correctAnswer : String(ans).toLowerCase() === String(qDef.correctAnswer).toLowerCase())
+          : false;
+
+        return {
+          id: `att_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+          questionId: qId,
+          quizSessionId: sessionId,
+          documentId: session.id,
+          conceptId: qDef?.conceptId || `concept_${qDef?.topicId || 'general'}`,
+          topicId: qDef?.topicId || 'General',
+          studentAnswer: ans,
+          isCorrect,
+          marksAwarded: isCorrect ? (qDef?.marks || 1) : 0,
+          maxMarks: qDef?.marks || 1,
+          timeSpentMs: Math.round((results.timeSpentSeconds * 1000) / (results.totalQuestions || 1)),
+          attemptedAt: now
+        };
+      });
+
+      for (const att of attempts) {
+        await storageService.recordQuestionAttempt(att);
+      }
+
+      await storageService.saveQuizSessionInstance({
+        id: sessionId,
+        documentId: session.id,
+        blueprint: assessmentEngineService.createBlueprint(session.id, 'QUICK_QUIZ', { targetCount: dynamicQuiz.length }),
+        questionIds: dynamicQuiz.map((q) => q.id),
+        status: 'COMPLETED',
+        startedAt: now,
+        completedAt: now,
+        answers: results.answers,
+        markedForReview: results.markedForReview || []
+      });
+    } catch (err) {
+      console.warn('[StudySessionView] Async attempt recording notice:', err);
+    }
+
     handleTabSelect('results');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -72,6 +131,54 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
     setActiveQuizMode('standard');
     handleTabSelect('quiz');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleGenerateFreshQuiz = async () => {
+    try {
+      const bank = await storageService.getExtendedQuestions(session.id);
+      if (bank.length > 0) {
+        const attempts = await storageService.getQuestionAttempts(undefined, session.id);
+        const blueprint = assessmentEngineService.createBlueprint(session.id, 'QUICK_QUIZ', {
+          targetCount: 6,
+          excludeQuestionIds: dynamicQuiz.map((q) => q.id) // Avoid immediately previous quiz!
+        });
+        const selected = assessmentEngineService.selectQuestions(bank, blueprint, attempts);
+        if (selected.length > 0) {
+          const freshQuiz = assessmentEngineService.toLegacyQuizFormat(selected);
+          setDynamicQuiz(freshQuiz);
+          setActiveQuizMode('standard');
+          handleTabSelect('quiz');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('[StudySessionView] Fresh quiz generation fallback:', e);
+    }
+    // Fallback if bank not yet loaded
+    handleRetakeQuiz();
+  };
+
+  const handleRemediateWeakConcepts = async () => {
+    try {
+      const bank = await storageService.getExtendedQuestions(session.id);
+      if (bank.length > 0) {
+        const attempts = await storageService.getQuestionAttempts(undefined, session.id);
+        const blueprint = assessmentEngineService.createBlueprint(session.id, 'REMEDIATION', { targetCount: 6 });
+        const selected = assessmentEngineService.selectQuestions(bank, blueprint, attempts);
+        if (selected.length > 0) {
+          const remediationQuiz = assessmentEngineService.toLegacyQuizFormat(selected);
+          setDynamicQuiz(remediationQuiz);
+          setActiveQuizMode('targeted_review');
+          handleTabSelect('quiz');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('[StudySessionView] Remediation quiz generation fallback:', e);
+    }
+    handleStartTargetedQuiz('targeted_review');
   };
 
   const handleStartTargetedQuiz = (mode: QuizLearningMode) => {
@@ -248,7 +355,7 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
 
         {activeTab === 'quiz' && (
           <PracticeQuizView
-            quiz={session.quiz}
+            quiz={dynamicQuiz}
             lectureTitle={session.title}
             previousResults={session.results}
             learningState={session.learningState}
@@ -262,9 +369,11 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
         {activeTab === 'results' && session.results && (
           <QuizResultsView
             results={session.results}
-            quiz={session.quiz}
+            quiz={dynamicQuiz}
             lectureTitle={session.title}
             onRetakeQuiz={handleRetakeQuiz}
+            onGenerateFreshQuiz={handleGenerateFreshQuiz}
+            onRemediateWeakConcepts={handleRemediateWeakConcepts}
             onNavigateToSection={handleNavigateToSection}
             onReviewAllNotes={handleReviewAllNotes}
             onStartTargetedQuiz={handleStartTargetedQuiz}

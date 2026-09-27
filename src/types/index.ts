@@ -127,6 +127,9 @@ export type WorkspaceTab = 'notes' | 'quiz' | 'results';
 // Re-export Phase 4B Knowledge Intelligence Types
 export * from './knowledge';
 
+// Re-export Phase 4C Assessment Intelligence Types
+export * from './assessment';
+
 // ============================================================================
 // PHASE 4A: DECOUPLED ACADEMIC OS DOMAIN MODELS
 // ============================================================================
@@ -314,6 +317,16 @@ export interface IStorageService {
   saveStudySession(session: StudySession): Promise<void>;
   getStudySessions(): Promise<StudySession[]>;
   deleteStudySession(id: string): Promise<void>;
+
+  // Phase 4C Assessment Intelligence persistence methods
+  saveExtendedQuestions(questions: AcademicQuestionExtended[]): Promise<void>;
+  getExtendedQuestions(documentId?: string, conceptId?: string): Promise<AcademicQuestionExtended[]>;
+  recordQuestionAttempt(attempt: QuestionAttempt): Promise<void>;
+  getQuestionAttempts(questionId?: string, documentId?: string): Promise<QuestionAttempt[]>;
+  saveQuizSessionInstance(instance: QuizSessionInstance): Promise<void>;
+  getQuizSessionInstance(sessionId: string): Promise<QuizSessionInstance | null>;
+  saveAssessmentResult(result: AssessmentResultEvidence): Promise<void>;
+  getAssessmentResults(documentId?: string): Promise<AssessmentResultEvidence[]>;
 }
 
 

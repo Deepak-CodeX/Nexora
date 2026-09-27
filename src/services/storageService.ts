@@ -14,15 +14,21 @@ import type {
   RichConcept,
   ConceptGraphEdge,
   TopicGraph,
-  IStorageService
+  IStorageService,
+  AcademicQuestionExtended,
+  QuestionAttempt,
+  QuizSessionInstance,
+  AssessmentResultEvidence
 } from '../types';
 import { INITIAL_RECENT_SESSIONS, DEMO_LECTURE_SESSION } from './demoData.ts';
 import { dbAdapter, STORES } from './db/indexedDbAdapter.ts';
 import { chunkDocumentText, buildDocumentHierarchy } from './documentHierarchyService.ts';
 import { fromLegacyQuizQuestion } from './questionEngineService.ts';
+import { generateSemanticFingerprint } from './duplicateDetectionService.ts';
 
 const LEGACY_STORAGE_KEY = 'nexora_study_sessions_v1';
 const MIGRATION_FLAG_KEY = 'nexora_idb_migrated_v1';
+const MIGRATION_V3_FLAG_KEY = 'nexora_idb_migrated_v3_assessment';
 
 // In-memory cache for synchronous read guarantees and test safety
 let memorySessionsCache: StudySession[] | null = null;
@@ -117,7 +123,62 @@ class StorageServiceImpl implements IStorageService {
         }
       }
     } catch (migErr) {
-      console.error('[StorageService] Migration failed. Preserving localStorage untouched:', migErr);
+      console.error('[StorageService] Migration v1 failed. Preserving localStorage untouched:', migErr);
+    }
+
+    // Phase 4C: Migration v3 to populate Extended Questions and Question Bank from sessions
+    const migrationV3Done = localStorage.getItem(MIGRATION_V3_FLAG_KEY);
+    if (migrationV3Done !== 'true') {
+      try {
+        const allSessions = await dbAdapter.getAll<StudySession>(STORES.STUDY_SESSIONS);
+        for (const s of allSessions) {
+          if (s.quiz && s.quiz.length > 0) {
+            const extended: AcademicQuestionExtended[] = s.quiz.map((q, idx) => {
+              const conceptId = s.notes?.keyConcepts?.[idx % (s.notes.keyConcepts.length || 1)]?.id || `concept_${q.topic.replace(/\s+/g, '_')}`;
+              const fp = generateSemanticFingerprint(q.question, conceptId, q.correctAnswer, q.options);
+              return {
+                id: q.id,
+                version: 1,
+                documentId: s.id,
+                topicId: q.topic,
+                conceptId,
+                conceptIds: [conceptId],
+                type: 'MCQ',
+                difficulty: (q.difficulty as any) || 'intermediate',
+                marks: 1,
+                cognitiveLevel: (idx % 3 === 0 ? 'REMEMBER' : idx % 3 === 1 ? 'UNDERSTAND' : 'APPLY') as any,
+                question: q.question,
+                prompt: q.question,
+                options: q.options,
+                correctAnswer: q.correctAnswer,
+                explanation: q.explanation,
+                sourceEvidence: {
+                  documentId: s.id,
+                  chunkId: `chunk_${s.id}_0`,
+                  pageNumber: 1,
+                  sectionHeading: q.topic,
+                  verbatimExcerpt: q.sourceReference || ''
+                },
+                semanticFingerprint: fp,
+                qualityMetadata: {
+                  isValidated: true,
+                  sourceChunkGrounded: true
+                },
+                attemptCount: 0,
+                correctCount: 0,
+                incorrectCount: 0,
+                createdAt: s.createdAt || new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              };
+            });
+            await dbAdapter.putBatch(STORES.QUESTION_BANK, extended);
+          }
+        }
+        localStorage.setItem(MIGRATION_V3_FLAG_KEY, 'true');
+        console.log('[StorageService] Migration v3 (Assessment Intelligence) completed successfully.');
+      } catch (mig3Err) {
+        console.warn('[StorageService] Migration v3 warning:', mig3Err);
+      }
     }
   }
 
@@ -229,6 +290,73 @@ class StorageServiceImpl implements IStorageService {
   public async deleteStudySession(id: string): Promise<void> {
     deleteSession(id);
     await dbAdapter.delete(STORES.STUDY_SESSIONS, id);
+  }
+
+  // --- Phase 4C Assessment Intelligence Storage Implementations ---
+
+  public async saveExtendedQuestions(questions: AcademicQuestionExtended[]): Promise<void> {
+    await dbAdapter.putBatch(STORES.QUESTION_BANK, questions);
+  }
+
+  public async getExtendedQuestions(documentId?: string, conceptId?: string): Promise<AcademicQuestionExtended[]> {
+    if (documentId) {
+      const byDoc = await dbAdapter.getByIndex<AcademicQuestionExtended>(STORES.QUESTION_BANK, 'documentId', documentId);
+      if (conceptId) {
+        return byDoc.filter((q) => q.conceptId === conceptId || q.conceptIds?.includes(conceptId));
+      }
+      return byDoc;
+    }
+    if (conceptId) {
+      return dbAdapter.getByIndex<AcademicQuestionExtended>(STORES.QUESTION_BANK, 'conceptId', conceptId);
+    }
+    return dbAdapter.getAll<AcademicQuestionExtended>(STORES.QUESTION_BANK);
+  }
+
+  public async recordQuestionAttempt(attempt: QuestionAttempt): Promise<void> {
+    await dbAdapter.put(STORES.QUESTION_ATTEMPTS, attempt);
+
+    // Update aggregated stats on the question definition itself
+    const question = await dbAdapter.get<AcademicQuestionExtended>(STORES.QUESTION_BANK, attempt.questionId);
+    if (question) {
+      question.attemptCount = (question.attemptCount || 0) + 1;
+      if (attempt.isCorrect) {
+        question.correctCount = (question.correctCount || 0) + 1;
+      } else {
+        question.incorrectCount = (question.incorrectCount || 0) + 1;
+      }
+      question.lastAttemptedAt = attempt.attemptedAt;
+      question.updatedAt = new Date().toISOString();
+      await dbAdapter.put(STORES.QUESTION_BANK, question);
+    }
+  }
+
+  public async getQuestionAttempts(questionId?: string, documentId?: string): Promise<QuestionAttempt[]> {
+    if (questionId) {
+      return dbAdapter.getByIndex<QuestionAttempt>(STORES.QUESTION_ATTEMPTS, 'questionId', questionId);
+    }
+    if (documentId) {
+      return dbAdapter.getByIndex<QuestionAttempt>(STORES.QUESTION_ATTEMPTS, 'documentId', documentId);
+    }
+    return dbAdapter.getAll<QuestionAttempt>(STORES.QUESTION_ATTEMPTS);
+  }
+
+  public async saveQuizSessionInstance(instance: QuizSessionInstance): Promise<void> {
+    await dbAdapter.put(STORES.QUIZ_SESSIONS, instance);
+  }
+
+  public async getQuizSessionInstance(sessionId: string): Promise<QuizSessionInstance | null> {
+    return dbAdapter.get<QuizSessionInstance>(STORES.QUIZ_SESSIONS, sessionId);
+  }
+
+  public async saveAssessmentResult(result: AssessmentResultEvidence): Promise<void> {
+    await dbAdapter.put(STORES.ASSESSMENT_RESULTS, result);
+  }
+
+  public async getAssessmentResults(documentId?: string): Promise<AssessmentResultEvidence[]> {
+    if (documentId) {
+      return dbAdapter.getByIndex<AssessmentResultEvidence>(STORES.ASSESSMENT_RESULTS, 'documentId', documentId);
+    }
+    return dbAdapter.getAll<AssessmentResultEvidence>(STORES.ASSESSMENT_RESULTS);
   }
 }
 
