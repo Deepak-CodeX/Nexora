@@ -1,0 +1,31 @@
+LECTURE 9: JAVA OBJECT-ORIENTED PROGRAMMING & JVM RUNTIME
+Department of Computer Science & Engineering
+
+Section 1: The JVM Architecture and Memory Areas
+The Java Virtual Machine (JVM) is an abstract computing machine that enables a computer to run Java bytecode (.class files).
+The JVM memory space is strictly partitioned into distinct runtime data areas:
+1. Heap Memory: Shared memory space where all class instances and arrays are dynamically allocated during runtime.
+2. Java Stack: Per-thread memory space that stores stack frames containing local variables, partial results, and method invocation states.
+3. Method Area: Stores per-class structures such as runtime constant pools, field and method data, and constructor code.
+Garbage Collection (GC) is the automated memory management daemon process that reclaims heap memory occupied by unreferenced objects.
+
+Section 2: Pillars of Object-Oriented Programming in Java
+Encapsulation is defined as the mechanism of binding code and data together into a single unit while restricting direct outside access using private access modifiers and public getters/setters.
+Inheritance is the mechanism by which a subclass acquires properties and behaviors of a parent superclass using the 'extends' keyword. Java supports single inheritance of classes to prevent the Diamond Problem.
+Polymorphism allows objects to take on many forms and execute distinct logic depending on their concrete runtime type.
+Method Overloading occurs at compile-time when multiple methods share the exact same name with different parameter signatures in the same class.
+Method Overriding occurs at runtime when a subclass provides a specific implementation of a method already declared in its superclass, marked with the @Override annotation.
+
+Section 3: Abstract Classes versus Interfaces
+An Interface in Java is an abstract reference type declaring method contracts that implementing classes must fulfill via the 'implements' keyword. Since Java 8, interfaces can contain default and static methods.
+An Abstract Class is a class declared with the 'abstract' keyword that cannot be instantiated directly and can contain both state variables and concrete implemented methods.
+Crucial Exam Note: A Java class can implement multiple interfaces simultaneously, but can extend only one abstract or concrete class.
+
+Section 4: Immutability and String Pool
+The String Constant Pool is a specialized cache area in heap memory that stores unique string literals to minimize memory allocation.
+Strings in Java are strictly immutable; any modification method like substring() or concat() returns a brand new String instance rather than modifying the original object.
+
+Exam Essentials & Traps:
+Important Takeaway: In Java, method binding for overridden methods is dynamic (late binding) based on the runtime instance, whereas field access is static based on the reference type.
+Common Student Trap: Confusing the '==' reference equality operator with the '.equals()' method value comparison when comparing Objects and Strings.
+Remember: The 'finally' block in a try-catch-finally block always executes regardless of whether an exception is thrown or caught, except when System.exit(0) is explicitly invoked.

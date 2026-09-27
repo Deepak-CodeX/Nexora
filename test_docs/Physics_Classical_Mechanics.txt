@@ -1,0 +1,29 @@
+LECTURE 4: CLASSICAL MECHANICS & NEWTON'S LAWS OF MOTION
+Department of Physics & Applied Sciences
+
+Section 1: The Principle of Inertia
+Inertia is defined as the inherent property of a physical body to resist changes in its state of motion or rest.
+Newton's First Law states that an object continues in its state of rest or of uniform velocity unless acted upon by a non-zero resultant net external force.
+In an inertial reference frame, no fictitious forces arise. When observing motion from an accelerated or rotating non-inertial frame, pseudo-forces such as the Coriolis force or centrifugal force must be introduced to apply equations of motion.
+
+Section 2: Momentum and the Second Law
+Linear Momentum is defined as the vector product of an object's mass and its instantaneous velocity: p = m * v.
+Newton's Second Law establishes that the rate of change of momentum is directly proportional to the applied force and takes place in the direction of the force: F_net = d(p)/dt = m * a.
+When mass remains constant, the relationship simplifies to F = m * a, where force is measured in Newtons (kg * m / s^2).
+Impulse is defined as the integral of force over the time interval of application: J = Integral(F dt) = Delta p.
+In collisions between isolated particles, the total momentum before collision equals the total momentum after collision, regardless of whether kinetic energy is conserved.
+
+Section 3: Action-Reaction Pairs and Internal Forces
+Newton's Third Law states that whenever body A exerts a force on body B, body B simultaneously exerts an equal in magnitude and opposite in direction force on body A: F_AB = -F_BA.
+Crucial Exam Note: Action and reaction forces ALWAYS act on different physical bodies and therefore never cancel each other out in a single body's free body diagram.
+Friction is characterized by the resistive force parallel to the contact interface: f_static <= mu_s * N and f_kinetic = mu_k * N.
+The coefficient of static friction is generally strictly greater than the coefficient of kinetic friction (mu_s > mu_k).
+
+Section 4: Work-Energy Theorem & Conservative Forces
+The Work-Energy Theorem states that the net work done on a particle equals the change in its kinetic energy: W_net = Delta K = 0.5 * m * v_f^2 - 0.5 * m * v_i^2.
+Conservative forces, such as gravity and electrostatic forces, satisfy the condition that work done along a closed trajectory is zero, allowing the definition of a scalar potential energy function U(x).
+
+Exam Essentials & Traps:
+Important Takeaway: In free-body diagrams, only include forces exerted ON the object, never forces exerted BY the object.
+Common Student Trap: Forgetting that normal force is not inherently equal to m*g when surfaces are inclined or when external vertical forces are applied.
+Remember: Momentum is conserved in all collisions where net external force is zero, but mechanical kinetic energy is conserved ONLY in perfectly elastic collisions.

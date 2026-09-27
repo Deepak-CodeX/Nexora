@@ -1,0 +1,29 @@
+LECTURE 12: CELLULAR RESPIRATION & BIOENERGETICS
+Department of Biological Sciences & Biochemistry
+
+Section 1: Overview of Cellular Respiration
+Cellular Respiration is defined as the catabolic pathway by which cells harvest chemical energy stored in glucose molecules to synthesize Adenosine Triphosphate (ATP).
+The overall chemical stoichiometric reaction is: C6H12O6 + 6 O2 -> 6 CO2 + 6 H2O + 30-32 ATP.
+The process occurs in three coordinated sequential stages: Glycolysis, the Citric Acid Cycle (Krebs Cycle), and Oxidative Phosphorylation.
+
+Section 2: Glycolysis in the Cytosol
+Glycolysis is the anaerobic ten-step enzymatic breakdown of one six-carbon glucose molecule into two three-carbon pyruvate molecules.
+Glycolysis occurs exclusively in the cytoplasm and does not require oxygen.
+The net energetic yield of Glycolysis is 2 ATP molecules (via substrate-level phosphorylation) and 2 NADH molecules per glucose metabolized.
+Phosphofructokinase is the key allosteric rate-limiting regulatory enzyme that commits fructose-6-phosphate to the glycolytic sequence.
+
+Section 3: The Citric Acid (Krebs) Cycle
+In aerobic conditions, pyruvate enters the mitochondrial matrix where it undergoes oxidative decarboxylation by the pyruvate dehydrogenase complex to form Acetyl-CoA.
+The Citric Acid Cycle oxidizes Acetyl-CoA, producing 3 NADH, 1 FADH2, 1 ATP (or GTP), and 2 CO2 per turn (multiplied by two turns per original glucose molecule).
+Oxaloacetate is the four-carbon acceptor molecule that condenses with Acetyl-CoA to regenerate citrate at the start of each cycle.
+
+Section 4: Oxidative Phosphorylation and Chemiosmosis
+Oxidative Phosphorylation takes place across the inner mitochondrial membrane and accounts for the vast majority of generated cellular ATP.
+The Electron Transport Chain (ETC) consists of multiprotein complexes (I through IV) that transfer high-energy electrons from NADH and FADH2 to molecular oxygen, the terminal electron acceptor.
+As electrons cascade through the complexes, protons (H+) are actively pumped from the matrix into the intermembrane space, creating a steep electrochemical proton gradient.
+ATP Synthase is the rotary molecular motor enzyme that harnesses proton motive force as H+ ions flow back down their concentration gradient into the matrix to phosphorylate ADP into ATP.
+
+Exam Essentials & Traps:
+Important Takeaway: Oxygen acts strictly as the final electron acceptor at Complex IV of the electron transport chain, forming metabolic water (H2O).
+Common Student Trap: Thinking that Glycolysis occurs inside the mitochondria. Glycolysis takes place strictly in the cytosol outside the mitochondrial membranes.
+Remember: Without oxygen, electron transport halts, causing NADH to accumulate and forcing cells into anaerobic lactic acid or alcoholic fermentation to regenerate NAD+.
