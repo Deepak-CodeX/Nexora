@@ -103,11 +103,12 @@ export function generateQuestionsFromConcept(
   // FAMILY 1: Formal Definition & Term Identification (REMEMBER / UNDERSTAND - 1 Mark)
   if (concept.definition?.formalStatement || concept.definition?.laymanIntuition) {
     const formalDef = concept.definition.formalStatement || concept.definition.laymanIntuition;
-    const qText = `According to formal order theory, which mathematical construct is defined as follows: "${formalDef.trim()}"?`;
+    const subjectContext = concept.topicId || 'the material';
+    const qText = `In the study of ${subjectContext}, which concept or term is defined as follows: "${formalDef.trim()}"?`;
     
-    const d1 = otherNames[0] || 'Equivalence Class';
-    const d2 = otherNames[1] || 'Total Order';
-    const d3 = otherNames[2] || 'Topological Sorting';
+    const d1 = otherNames[0] || `${concept.title} (Alternate Form)`;
+    const d2 = otherNames[1] || `Secondary ${concept.topicId || 'Component'}`;
+    const d3 = otherNames[2] || `Complementary ${concept.topicId || 'Property'}`;
 
     const options = [concept.title, d1, d2, d3];
     // Rotate position deterministically
@@ -137,7 +138,7 @@ export function generateQuestionsFromConcept(
       explanation: `In the lecture text, ${concept.title} is formally defined as: ${formalDef}`,
       sourceEvidence: baseEvidence,
       semanticFingerprint: fp,
-      qualityMetadata: { isValidated: true, sourceChunkGrounded: true },
+      qualityMetadata: { isValidated: true, sourceChunkGrounded: true, provenanceTrust: 'verified' },
       attemptCount: 0,
       correctCount: 0,
       incorrectCount: 0,
@@ -151,9 +152,10 @@ export function generateQuestionsFromConcept(
     const qText = `In the study of ${concept.title}, which of the following statements accurately characterizes its essential properties and constraints?`;
     
     const correctStatement = concept.definition?.laymanIntuition || concept.thoroughExplanation.slice(0, 140);
-    const d1 = `The relation requires reflexivity and symmetry, but strictly omits anti-symmetry.`;
-    const d2 = `Every finite instance must be totally ordered with zero non-comparable elements.`;
-    const d3 = `The property is violated whenever intermediate covering relations exist between distinct elements.`;
+    // Draw distractors dynamically from other concepts in the Knowledge Model or use generic academic fallbacks
+    const d1 = otherConcepts[0]?.definition?.laymanIntuition || otherConcepts[0]?.thoroughExplanation?.slice(0, 130) || `It operates inversely without dependency on the underlying environmental conditions.`;
+    const d2 = otherConcepts[1]?.definition?.laymanIntuition || otherConcepts[1]?.thoroughExplanation?.slice(0, 130) || `It applies exclusively to isolated boundary states without general continuity.`;
+    const d3 = otherConcepts[2]?.definition?.laymanIntuition || otherConcepts[2]?.thoroughExplanation?.slice(0, 130) || `Its foundational criteria are satisfied independently of verified operational conditions.`;
 
     const options = [correctStatement, d1, d2, d3];
     const targetIdx = (concept.title.length + 1) % 4;
@@ -182,7 +184,7 @@ export function generateQuestionsFromConcept(
       explanation: `Core characteristic of ${concept.title}: ${concept.thoroughExplanation.slice(0, 200)}`,
       sourceEvidence: baseEvidence,
       semanticFingerprint: fp,
-      qualityMetadata: { isValidated: true, sourceChunkGrounded: true },
+      qualityMetadata: { isValidated: true, sourceChunkGrounded: true, provenanceTrust: 'verified' },
       attemptCount: 0,
       correctCount: 0,
       incorrectCount: 0,
@@ -197,9 +199,10 @@ export function generateQuestionsFromConcept(
     const qText = `Consider the problem regarding ${concept.title}: "${we.problemPrompt || we.problemStatement}". What is the correct solution?`;
     
     const correctAns = we.finalAnswer;
-    const d1 = `Solution does not exist because uniqueness is violated.`;
-    const d2 = `The element is non-comparable to the bottom bound.`;
-    const d3 = `Requires a cycle check across transitive closures.`;
+    const otherAnswers = otherConcepts.flatMap(c => c.workedExamples || []).map(w => w.finalAnswer).filter(a => a && a !== correctAns);
+    const d1 = otherAnswers[0] || `The conditions are inconsistent with the baseline criteria.`;
+    const d2 = otherAnswers[1] || `The resulting state is indeterminate due to insufficient boundary conditions.`;
+    const d3 = otherAnswers[2] || `The transformation produces an identity permutation across initial inputs.`;
 
     const options = [correctAns, d1, d2, d3];
     const targetIdx = (concept.title.length + 2) % 4;
@@ -229,7 +232,7 @@ export function generateQuestionsFromConcept(
       solution: we.finalAnswer,
       sourceEvidence: baseEvidence,
       semanticFingerprint: fp,
-      qualityMetadata: { isValidated: true, sourceChunkGrounded: true },
+      qualityMetadata: { isValidated: true, sourceChunkGrounded: true, provenanceTrust: 'verified' },
       attemptCount: 0,
       correctCount: 0,
       incorrectCount: 0,
@@ -244,9 +247,10 @@ export function generateQuestionsFromConcept(
     const qText = `When evaluating ${concept.title}, what frequent exam trap or conceptual error should be critically avoided?`;
     
     const correctWarning = `Trap: ${trap.trap} — Correct view: ${trap.correctUnderstanding}`;
-    const d1 = `Confusing reflexive self-loops with transitive covering arrows.`;
-    const d2 = `Assuming that all partially ordered sets contain maximal elements.`;
-    const d3 = `Assuming that every relation with a matrix representation is symmetric.`;
+    const otherMisconceptions = otherConcepts.flatMap(c => c.commonMisconceptions || []).map(m => m.trap).filter(t => t && t !== trap.trap);
+    const d1 = otherMisconceptions[0] ? `Trap: ${otherMisconceptions[0]}` : `Assuming the primary principle applies uniformly across unverified edge conditions.`;
+    const d2 = otherMisconceptions[1] ? `Trap: ${otherMisconceptions[1]}` : `Conflating the primary causal mechanism with secondary empirical correlations.`;
+    const d3 = otherMisconceptions[2] ? `Trap: ${otherMisconceptions[2]}` : `Treating independent constraint parameters as mutually interchangeable.`;
 
     const options = [correctWarning, d1, d2, d3];
     const targetIdx = (concept.title.length + 3) % 4;
@@ -275,7 +279,7 @@ export function generateQuestionsFromConcept(
       explanation: `Misconception analysis: ${trap.whyStudentsFail}. Correct understanding: ${trap.correctUnderstanding}`,
       sourceEvidence: baseEvidence,
       semanticFingerprint: fp,
-      qualityMetadata: { isValidated: true, sourceChunkGrounded: true },
+      qualityMetadata: { isValidated: true, sourceChunkGrounded: true, provenanceTrust: 'verified' },
       attemptCount: 0,
       correctCount: 0,
       incorrectCount: 0,
@@ -289,10 +293,11 @@ export function generateQuestionsFromConcept(
     const proc = concept.procedures[0];
     const qText = `According to the verification method for "${proc.title}", what critical condition must hold at Step ${proc.steps[0]?.stepNumber || 1}?`;
     
-    const correctStep = proc.steps[0]?.instruction || `Verify global unique bounds exist.`;
-    const d1 = `Confirm the graph has at least three disjoint cycles.`;
-    const d2 = `Ensure each vertex has an in-degree strictly equal to its out-degree.`;
-    const d3 = `Check that the relation matrix has non-zero determinant.`;
+    const correctStep = proc.steps[0]?.instruction || `Verify initial condition boundaries exist.`;
+    const otherProcSteps = otherConcepts.flatMap(c => c.procedures || []).flatMap(p => p.steps).map(s => s.instruction).filter(i => i && i !== correctStep);
+    const d1 = otherProcSteps[0] || `Execute output aggregation prior to validating the intermediate prerequisites.`;
+    const d2 = otherProcSteps[1] || `Bypass baseline initialization and apply uniform transformations directly to unverified inputs.`;
+    const d3 = otherProcSteps[2] || `Invert the procedure by evaluating termination conditions before establishing initial state.`;
 
     const options = [correctStep, d1, d2, d3];
     const targetIdx = 0; // standard index
@@ -318,7 +323,7 @@ export function generateQuestionsFromConcept(
       explanation: `Procedural specification for ${proc.title}: Goal: ${proc.goal}. Key steps: ${proc.steps.map((s) => `Step ${s.stepNumber}: ${s.instruction}`).join('; ')}`,
       sourceEvidence: baseEvidence,
       semanticFingerprint: fp,
-      qualityMetadata: { isValidated: true, sourceChunkGrounded: true },
+      qualityMetadata: { isValidated: true, sourceChunkGrounded: true, provenanceTrust: 'verified' },
       attemptCount: 0,
       correctCount: 0,
       incorrectCount: 0,
@@ -330,12 +335,25 @@ export function generateQuestionsFromConcept(
   // FAMILY 6: Visual Descriptor / Diagram Analysis (ANALYZE / EVALUATE - 3 Marks)
   if (concept.visualDescriptor && concept.visualDescriptor.type !== 'NONE') {
     const vd = concept.visualDescriptor;
-    const qText = `In a ${vd.type === 'HASSE_DIAGRAM' ? 'Hasse Diagram' : 'visual model'} representing ${concept.title}, how are covering relations and transitive edges correctly handled?`;
+    const isHasse = vd.type === 'HASSE_DIAGRAM';
     
-    const correctAns = `Transitive edges and self-reflexive loops are completely omitted, and covering pairs are represented by upward line segments.`;
-    const d1 = `All transitive shortcuts must be explicitly drawn with dashed red arrows.`;
-    const d2 = `Every vertex must contain a reflexive self-loop to visually confirm the reflexivity axiom.`;
-    const d3 = `Vertices at the same horizontal level must be connected with horizontal bidirectional arrows.`;
+    const qText = isHasse
+      ? `In a Hasse Diagram representing ${concept.title}, how are covering relations and transitive edges correctly handled?`
+      : `In the visual model representing ${concept.title}, how is the primary structure or relationship depicted?`;
+    
+    const correctAns = isHasse
+      ? `Transitive edges and self-reflexive loops are completely omitted, and covering pairs are represented by upward line segments.`
+      : (vd.description || `Entities are organized hierarchically with directed transitions representing structural dependencies.`);
+    
+    const d1 = isHasse
+      ? `All transitive shortcuts must be explicitly drawn with dashed red arrows.`
+      : `All elements are represented as isolated nodes without connecting edges.`;
+    const d2 = isHasse
+      ? `Every vertex must contain a reflexive self-loop to visually confirm the reflexivity axiom.`
+      : `Relationships are depicted as bidirectional cyclic loops regardless of hierarchy.`;
+    const d3 = isHasse
+      ? `Vertices at the same horizontal level must be connected with horizontal bidirectional arrows.`
+      : `The diagram omits all directional orientation and hierarchy.`;
 
     const options = [correctAns, d1, d2, d3];
     const targetIdx = 0;
@@ -358,11 +376,13 @@ export function generateQuestionsFromConcept(
       prompt: qText,
       options,
       correctAnswer: targetIdx,
-      explanation: `Hasse diagram construction rule: delete all reflexivity loops, eliminate transitive edges, position higher elements above lower elements, and draw upward segments.`,
+      explanation: isHasse
+        ? `Hasse diagram construction rule: delete all reflexivity loops, eliminate transitive edges, position higher elements above lower elements, and draw upward segments.`
+        : `Visual representation rule for ${concept.title}: ${vd.description || 'Depicts structural relationships and dependencies.'}`,
       diagramSvgSnippet: vd.renderFallbackAscii,
       sourceEvidence: baseEvidence,
       semanticFingerprint: fp,
-      qualityMetadata: { isValidated: true, sourceChunkGrounded: true },
+      qualityMetadata: { isValidated: true, sourceChunkGrounded: true, provenanceTrust: 'verified' },
       attemptCount: 0,
       correctCount: 0,
       incorrectCount: 0,

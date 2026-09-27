@@ -13,7 +13,7 @@ import {
   Layers,
   ArrowRight
 } from 'lucide-react';
-import type { StudySession, WorkspaceTab, QuizResult, SessionLearningState, QuizLearningMode, QuizQuestion } from '../types';
+import type { StudySession, WorkspaceTab, QuizResult, SessionLearningState, QuizLearningMode, QuizQuestion, AssessmentMode } from '../types';
 import { RevisionNotesView } from './RevisionNotesView';
 import { PracticeQuizView } from './PracticeQuizView';
 import { QuizResultsView } from './QuizResultsView';
@@ -46,6 +46,11 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
   const [showSourceModal, setShowSourceModal] = useState<boolean>(false);
   const [dynamicQuiz, setDynamicQuiz] = useState<QuizQuestion[]>(session.quiz || []);
 
+  // Finding B1: Track the exact quiz snapshot that was submitted so Results strictly match the quiz taken
+  const [submittedQuiz, setSubmittedQuiz] = useState<QuizQuestion[] | null>(() => {
+    return session.results?.quizSnapshot || session.quiz || null;
+  });
+
   // Update dynamicQuiz when session changes
   useEffect(() => {
     if (session.quiz && session.quiz.length > 0) {
@@ -72,15 +77,38 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSubmitQuiz = async (results: QuizResult) => {
-    onUpdateQuizResults(results);
+  // Finding B3: Map actual quiz learning mode directly to assessment mode
+  const mapLearningModeToAssessmentMode = (mode: QuizLearningMode): AssessmentMode => {
+    switch (mode) {
+      case 'targeted_review':
+        return 'REMEDIATION';
+      case 'missed':
+        return 'RETEST';
+      case 'marked':
+        return 'REVISION';
+      case 'standard':
+      default:
+        return 'QUICK_QUIZ';
+    }
+  };
 
-    // Phase 4C: Asynchronously record QuestionAttempt events and QuizSessionInstance
+  const handleSubmitQuiz = async (results: QuizResult) => {
+    // Finding B1: Capture exact snapshot of quiz taken and bind it to results
+    const quizTaken = [...dynamicQuiz];
+    const augmentedResults: QuizResult = {
+      ...results,
+      quizSnapshot: quizTaken
+    };
+    setSubmittedQuiz(quizTaken);
+    onUpdateQuizResults(augmentedResults);
+
+    // Finding B2 & B3: Parallelized persistence and actual quiz mode in blueprint
     try {
       const bank = await storageService.getExtendedQuestions(session.id);
       const questionMap = new Map(bank.map((q) => [q.id, q]));
       const now = new Date().toISOString();
       const sessionId = `qsess_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+      const assessmentMode = mapLearningModeToAssessmentMode(activeQuizMode);
 
       const attempts = Object.entries(results.answers).map(([qId, ans]) => {
         const qDef = questionMap.get(qId);
@@ -104,21 +132,21 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
         };
       });
 
-      for (const att of attempts) {
-        await storageService.recordQuestionAttempt(att);
-      }
-
-      await storageService.saveQuizSessionInstance({
-        id: sessionId,
-        documentId: session.id,
-        blueprint: assessmentEngineService.createBlueprint(session.id, 'QUICK_QUIZ', { targetCount: dynamicQuiz.length }),
-        questionIds: dynamicQuiz.map((q) => q.id),
-        status: 'COMPLETED',
-        startedAt: now,
-        completedAt: now,
-        answers: results.answers,
-        markedForReview: results.markedForReview || []
-      });
+      // Finding B2: Avoid sequential write latency by persisting attempts and session instance concurrently
+      await Promise.all([
+        ...attempts.map((att) => storageService.recordQuestionAttempt(att)),
+        storageService.saveQuizSessionInstance({
+          id: sessionId,
+          documentId: session.id,
+          blueprint: assessmentEngineService.createBlueprint(session.id, assessmentMode, { targetCount: quizTaken.length }),
+          questionIds: quizTaken.map((q) => q.id),
+          status: 'COMPLETED',
+          startedAt: now,
+          completedAt: now,
+          answers: results.answers,
+          markedForReview: results.markedForReview || []
+        })
+      ]);
     } catch (err) {
       console.warn('[StudySessionView] Async attempt recording notice:', err);
     }
@@ -369,7 +397,7 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
         {activeTab === 'results' && session.results && (
           <QuizResultsView
             results={session.results}
-            quiz={dynamicQuiz}
+            quiz={submittedQuiz || session.results?.quizSnapshot || dynamicQuiz}
             lectureTitle={session.title}
             onRetakeQuiz={handleRetakeQuiz}
             onGenerateFreshQuiz={handleGenerateFreshQuiz}

@@ -78,7 +78,8 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
   };
 
   const filteredQuiz = quiz.filter((q) => {
-    const isIncorrect = answers[q.id] !== undefined && answers[q.id] !== q.correctAnswer;
+    // Finding G1: Treat unattempted/skipped questions as incorrect so the count matches incorrectCount
+    const isIncorrect = answers[q.id] === undefined || answers[q.id] !== q.correctAnswer;
     const isMarked = markedForReview?.includes(q.id);
     if (reviewFilter === 'incorrect') return isIncorrect;
     if (reviewFilter === 'marked') return isMarked;
@@ -184,9 +185,20 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0 no-print">
-            {weakTopics.length > 0 && (
+            {weakTopics.length > 0 && onRemediateWeakConcepts && (
               <Button
                 variant="primary"
+                size="sm"
+                onClick={onRemediateWeakConcepts}
+                leftIcon={<Target className="w-3.5 h-3.5" />}
+              >
+                Remediate Weak Concepts
+              </Button>
+            )}
+
+            {weakTopics.length > 0 && (
+              <Button
+                variant="outline"
                 size="sm"
                 onClick={() => onNavigateToSection(weakTopics[0].targetSectionId)}
                 leftIcon={<BookOpen className="w-3.5 h-3.5" />}

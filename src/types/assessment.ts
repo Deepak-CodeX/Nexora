@@ -58,6 +58,7 @@ export interface SemanticFingerprint {
 export interface QuestionQualityMetadata {
   isValidated: boolean;
   sourceChunkGrounded: boolean;
+  provenanceTrust: 'verified' | 'synthetic' | 'inferred';
   rejectionReason?: string;
   similarityScore?: number;
   clarityRating?: number; // 1-5 scale

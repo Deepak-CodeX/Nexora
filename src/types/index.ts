@@ -81,6 +81,7 @@ export interface QuizResult {
   weakTopics: WeakTopicAnalysis[];
   topicPerformance: TopicScore[];
   completedAt: string;
+  quizSnapshot?: QuizQuestion[];
 }
 
 export interface Flashcard {

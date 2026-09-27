@@ -28,18 +28,23 @@ const STOP_WORDS = new Set([
 export function normalizeQuestionStem(text: string): { normalizedText: string; tokens: string[] } {
   if (!text) return { normalizedText: '', tokens: [] };
 
-  // Preserve core mathematical / discrete structures symbols before general punctuation stripping
+  // Finding D1: Anchor symbol and token substitutions to whole words or specific non-alphanumeric symbols
+  // so that substrings inside words like "clear", "least", "algebra", "integer", "prev", "several" are preserved intact.
   const preserved = text
     .toLowerCase()
-    .replace(/<=\s*|le\s*/g, ' lte ')
-    .replace(/>=\s*|ge\s*/g, ' gte ')
-    .replace(/\\wedge|\^/g, ' meet ')
-    .replace(/\\vee|v\b/g, ' join ')
-    .replace(/lub\b|supremum/g, ' lub ')
-    .replace(/glb\b|infimum/g, ' glb ')
-    .replace(/hasse/g, ' hasse ')
-    .replace(/poset/g, ' poset ')
-    .replace(/lattice/g, ' lattice ')
+    .replace(/<=/g, ' lte ')
+    .replace(/>=/g, ' gte ')
+    .replace(/\ble\b/g, ' lte ')
+    .replace(/\bge\b/g, ' gte ')
+    .replace(/\\wedge\b/g, ' meet ')
+    .replace(/\^/g, ' meet ')
+    .replace(/\\vee\b/g, ' join ')
+    .replace(/\bv\b/g, ' join ')
+    .replace(/\blub\b|\bsupremum\b/g, ' lub ')
+    .replace(/\bglb\b|\binfimum\b/g, ' glb ')
+    .replace(/\bhasse\b/g, ' hasse ')
+    .replace(/\bposet\b/g, ' poset ')
+    .replace(/\blattices?\b/g, ' lattice ')
     .replace(/[^a-z0-9\s]/g, ' ');
 
   const rawTokens = preserved.split(/\s+/).filter(Boolean);

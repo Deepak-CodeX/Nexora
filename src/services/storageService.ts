@@ -45,19 +45,23 @@ class StorageServiceImpl implements IStorageService {
     try {
       await dbAdapter.init();
 
-      // Check if migration from localStorage is needed
+      // Ensure fallback sessions exist in IndexedDB if completely empty BEFORE running migrations
+      const existingSessions = await dbAdapter.getAll<StudySession>(STORES.STUDY_SESSIONS);
+      if (!existingSessions || existingSessions.length === 0) {
+        const localSessions = this.readLocalStorageSessions();
+        await dbAdapter.putBatch(STORES.STUDY_SESSIONS, localSessions);
+        memorySessionsCache = localSessions;
+      } else {
+        memorySessionsCache = existingSessions;
+      }
+
+      // Execute safe versioned migrations
       await this.runMigrations();
 
-      // Hydrate memory cache from IndexedDB
-      const idbSessions = await dbAdapter.getAll<StudySession>(STORES.STUDY_SESSIONS);
-      if (idbSessions && idbSessions.length > 0) {
-        memorySessionsCache = idbSessions;
-      } else {
-        // Fallback to localStorage or initial seeds
-        const localSessions = this.readLocalStorageSessions();
-        memorySessionsCache = localSessions;
-        // Seed IndexedDB with initial sessions
-        await dbAdapter.putBatch(STORES.STUDY_SESSIONS, localSessions);
+      // Re-hydrate memory cache from IndexedDB
+      const finalSessions = await dbAdapter.getAll<StudySession>(STORES.STUDY_SESSIONS);
+      if (finalSessions && finalSessions.length > 0) {
+        memorySessionsCache = finalSessions;
       }
 
       isInitialized = true;
@@ -76,106 +80,107 @@ class StorageServiceImpl implements IStorageService {
     if (typeof localStorage === 'undefined') return;
 
     const migrationDone = localStorage.getItem(MIGRATION_FLAG_KEY);
-    if (migrationDone === 'true') {
-      return;
-    }
+    if (migrationDone !== 'true') {
+      try {
+        const raw = localStorage.getItem(LEGACY_STORAGE_KEY) || localStorage.getItem('nexora_study_sessions');
+        if (raw) {
+          const sessions: StudySession[] = JSON.parse(raw);
+          if (Array.isArray(sessions) && sessions.length > 0) {
+            console.log(`[StorageService] Migrating ${sessions.length} sessions from localStorage to IndexedDB...`);
 
-    try {
-      const raw = localStorage.getItem(LEGACY_STORAGE_KEY) || localStorage.getItem('nexora_study_sessions');
-      if (raw) {
-        const sessions: StudySession[] = JSON.parse(raw);
-        if (Array.isArray(sessions) && sessions.length > 0) {
-          console.log(`[StorageService] Migrating ${sessions.length} sessions from localStorage to IndexedDB...`);
+            // 1. Put sessions into IndexedDB study_sessions store
+            await dbAdapter.putBatch(STORES.STUDY_SESSIONS, sessions);
 
-          // 1. Put sessions into IndexedDB study_sessions store
-          await dbAdapter.putBatch(STORES.STUDY_SESSIONS, sessions);
+            // 2. Extract and preserve document chunks and question bank entries
+            for (const s of sessions) {
+              const docId = s.id;
+              const chunks = chunkDocumentText(docId, s.extractedContent || '');
+              if (chunks.length > 0) {
+                await dbAdapter.putBatch(STORES.DOCUMENT_CHUNKS, chunks);
+                const docHierarchy = buildDocumentHierarchy(
+                  docId,
+                  s.title,
+                  s.subject,
+                  s.fileName,
+                  s.fileSize,
+                  chunks,
+                  s.notes
+                );
+                await dbAdapter.put(STORES.DOCUMENTS, docHierarchy);
+              }
 
-          // 2. Extract and preserve document chunks and question bank entries
-          for (const s of sessions) {
-            const docId = s.id;
-            const chunks = chunkDocumentText(docId, s.extractedContent || '');
-            if (chunks.length > 0) {
-              await dbAdapter.putBatch(STORES.DOCUMENT_CHUNKS, chunks);
-              const docHierarchy = buildDocumentHierarchy(
-                docId,
-                s.title,
-                s.subject,
-                s.fileName,
-                s.fileSize,
-                chunks,
-                s.notes
-              );
-              await dbAdapter.put(STORES.DOCUMENTS, docHierarchy);
+              // Convert and store legacy questions
+              if (s.quiz && s.quiz.length > 0) {
+                const academicQuestions = s.quiz.map((q) =>
+                  fromLegacyQuizQuestion(q, docId, undefined, q.topic, s.notes?.keyConcepts?.map((c) => c.id))
+                );
+                await dbAdapter.putBatch(STORES.QUESTION_BANK, academicQuestions);
+              }
             }
 
-            // Convert and store questions
-            if (s.quiz && s.quiz.length > 0) {
-              const academicQuestions = s.quiz.map((q) =>
-                fromLegacyQuizQuestion(q, docId, undefined, q.topic, s.notes?.keyConcepts?.map((c) => c.id))
-              );
-              await dbAdapter.putBatch(STORES.QUESTION_BANK, academicQuestions);
-            }
+            // Mark migration completed ONLY after successful transactions
+            localStorage.setItem(MIGRATION_FLAG_KEY, 'true');
+            console.log('[StorageService] Migration v1 completed successfully.');
           }
-
-          // Mark migration completed ONLY after successful transactions
-          localStorage.setItem(MIGRATION_FLAG_KEY, 'true');
-          console.log('[StorageService] Migration v1 completed successfully.');
         }
+      } catch (migErr) {
+        console.error('[StorageService] Migration v1 failed. Preserving localStorage untouched:', migErr);
       }
-    } catch (migErr) {
-      console.error('[StorageService] Migration v1 failed. Preserving localStorage untouched:', migErr);
     }
 
-    // Phase 4C: Migration v3 to populate Extended Questions and Question Bank from sessions
+    // Phase 4C: Migration v3 to populate Extended Questions and Question Bank from sessions (Finding A5)
     const migrationV3Done = localStorage.getItem(MIGRATION_V3_FLAG_KEY);
     if (migrationV3Done !== 'true') {
       try {
         const allSessions = await dbAdapter.getAll<StudySession>(STORES.STUDY_SESSIONS);
-        for (const s of allSessions) {
-          if (s.quiz && s.quiz.length > 0) {
-            const extended: AcademicQuestionExtended[] = s.quiz.map((q, idx) => {
-              const conceptId = s.notes?.keyConcepts?.[idx % (s.notes.keyConcepts.length || 1)]?.id || `concept_${q.topic.replace(/\s+/g, '_')}`;
-              const fp = generateSemanticFingerprint(q.question, conceptId, q.correctAnswer, q.options);
-              return {
-                id: q.id,
-                version: 1,
-                documentId: s.id,
-                topicId: q.topic,
-                conceptId,
-                conceptIds: [conceptId],
-                type: 'MCQ',
-                difficulty: (q.difficulty as any) || 'intermediate',
-                marks: 1,
-                cognitiveLevel: (idx % 3 === 0 ? 'REMEMBER' : idx % 3 === 1 ? 'UNDERSTAND' : 'APPLY') as any,
-                question: q.question,
-                prompt: q.question,
-                options: q.options,
-                correctAnswer: q.correctAnswer,
-                explanation: q.explanation,
-                sourceEvidence: {
+        if (allSessions && allSessions.length > 0) {
+          for (const s of allSessions) {
+            if (s.quiz && s.quiz.length > 0) {
+              const extended: AcademicQuestionExtended[] = s.quiz.map((q, idx) => {
+                const conceptId = s.notes?.keyConcepts?.[idx % (s.notes.keyConcepts.length || 1)]?.id || `concept_${q.topic.replace(/\s+/g, '_')}`;
+                const fp = generateSemanticFingerprint(q.question, conceptId, q.correctAnswer, q.options);
+                return {
+                  id: q.id,
+                  version: 1,
                   documentId: s.id,
-                  chunkId: `chunk_${s.id}_0`,
-                  pageNumber: 1,
-                  sectionHeading: q.topic,
-                  verbatimExcerpt: q.sourceReference || ''
-                },
-                semanticFingerprint: fp,
-                qualityMetadata: {
-                  isValidated: true,
-                  sourceChunkGrounded: true
-                },
-                attemptCount: 0,
-                correctCount: 0,
-                incorrectCount: 0,
-                createdAt: s.createdAt || new Date().toISOString(),
-                updatedAt: new Date().toISOString()
-              };
-            });
-            await dbAdapter.putBatch(STORES.QUESTION_BANK, extended);
+                  topicId: q.topic,
+                  conceptId,
+                  conceptIds: [conceptId],
+                  type: 'MCQ',
+                  difficulty: (q.difficulty as any) || 'intermediate',
+                  marks: 1,
+                  cognitiveLevel: (idx % 3 === 0 ? 'REMEMBER' : idx % 3 === 1 ? 'UNDERSTAND' : 'APPLY') as any,
+                  question: q.question,
+                  prompt: q.question,
+                  options: q.options,
+                  correctAnswer: q.correctAnswer,
+                  explanation: q.explanation,
+                  sourceEvidence: {
+                    documentId: s.id,
+                    chunkId: `chunk_${s.id}_0`,
+                    pageNumber: 1,
+                    sectionHeading: q.topic,
+                    verbatimExcerpt: q.sourceReference || ''
+                  },
+                  semanticFingerprint: fp,
+                  qualityMetadata: {
+                    isValidated: true,
+                    sourceChunkGrounded: true,
+                    provenanceTrust: 'inferred' // Finding A2: Mark legacy migration questions as inferred/synthetic, not verified
+                  },
+                  attemptCount: 0,
+                  correctCount: 0,
+                  incorrectCount: 0,
+                  createdAt: s.createdAt || new Date().toISOString(),
+                  updatedAt: new Date().toISOString()
+                };
+              });
+              await dbAdapter.putBatch(STORES.QUESTION_BANK, extended);
+            }
           }
+          localStorage.setItem(MIGRATION_V3_FLAG_KEY, 'true');
+          console.log('[StorageService] Migration v3 (Assessment Intelligence) completed successfully.');
         }
-        localStorage.setItem(MIGRATION_V3_FLAG_KEY, 'true');
-        console.log('[StorageService] Migration v3 (Assessment Intelligence) completed successfully.');
       } catch (mig3Err) {
         console.warn('[StorageService] Migration v3 warning:', mig3Err);
       }
@@ -299,25 +304,62 @@ class StorageServiceImpl implements IStorageService {
   }
 
   public async getExtendedQuestions(documentId?: string, conceptId?: string): Promise<AcademicQuestionExtended[]> {
+    let candidates: any[] = [];
     if (documentId) {
-      const byDoc = await dbAdapter.getByIndex<AcademicQuestionExtended>(STORES.QUESTION_BANK, 'documentId', documentId);
-      if (conceptId) {
-        return byDoc.filter((q) => q.conceptId === conceptId || q.conceptIds?.includes(conceptId));
-      }
-      return byDoc;
+      candidates = await dbAdapter.getByIndex<any>(STORES.QUESTION_BANK, 'documentId', documentId);
+    } else if (conceptId) {
+      // Finding A4: Search by primary index first, but also include secondary conceptIds
+      const allQuestions = await dbAdapter.getAll<any>(STORES.QUESTION_BANK);
+      candidates = allQuestions.filter(
+        (q) => q.conceptId === conceptId || (Array.isArray(q.conceptIds) && q.conceptIds.includes(conceptId))
+      );
+    } else {
+      candidates = await dbAdapter.getAll<any>(STORES.QUESTION_BANK);
     }
+
+    // Finding A3: Exclude legacy unextended records (must have cognitiveLevel and semanticFingerprint)
+    const validExtended = candidates.filter(
+      (q): q is AcademicQuestionExtended =>
+        q &&
+        typeof q.cognitiveLevel === 'string' &&
+        !!q.semanticFingerprint &&
+        typeof q.question === 'string'
+    );
+
     if (conceptId) {
-      return dbAdapter.getByIndex<AcademicQuestionExtended>(STORES.QUESTION_BANK, 'conceptId', conceptId);
+      // Finding A4: Deduplicate and match primary conceptId or secondary conceptIds
+      const seenIds = new Set<string>();
+      return validExtended.filter((q) => {
+        if (seenIds.has(q.id)) return false;
+        const matches = q.conceptId === conceptId || (Array.isArray(q.conceptIds) && q.conceptIds.includes(conceptId));
+        if (matches) {
+          seenIds.add(q.id);
+          return true;
+        }
+        return false;
+      });
     }
-    return dbAdapter.getAll<AcademicQuestionExtended>(STORES.QUESTION_BANK);
+
+    return validExtended;
   }
 
+  /**
+   * Records a question attempt idempotently.
+   * Finding A1: Checks if attempt already exists before mutating aggregated question stats.
+   */
   public async recordQuestionAttempt(attempt: QuestionAttempt): Promise<void> {
+    // Check if this attempt has already been recorded
+    const existingAttempt = await dbAdapter.get<QuestionAttempt>(STORES.QUESTION_ATTEMPTS, attempt.id);
+    if (existingAttempt) {
+      // Already recorded; idempotent no-op to prevent duplicate stat inflation
+      return;
+    }
+
     await dbAdapter.put(STORES.QUESTION_ATTEMPTS, attempt);
 
-    // Update aggregated stats on the question definition itself
+    // Update aggregated stats on the question definition itself only for NEW attempts
     const question = await dbAdapter.get<AcademicQuestionExtended>(STORES.QUESTION_BANK, attempt.questionId);
-    if (question) {
+    if (question && question.semanticFingerprint) {
       question.attemptCount = (question.attemptCount || 0) + 1;
       if (attempt.isCorrect) {
         question.correctCount = (question.correctCount || 0) + 1;
