@@ -1,4 +1,31 @@
-import type { RevisionNotes, QuizQuestion, StudySession, KeyConcept, Definition, CoreExplanation, ExamEssential } from '../types';
+import type {
+  RevisionNotes,
+  QuizQuestion,
+  StudySession,
+  KeyConcept,
+  Definition,
+  CoreExplanation,
+  ExamEssential,
+  AcademicQuestion
+} from '../types';
+import { chunkDocumentText } from './documentHierarchyService.ts';
+
+// Clean AI Service Boundary Contracts for Academic OS
+export interface KnowledgeExtractionResult {
+  notes: RevisionNotes;
+}
+
+export interface QuestionGenerationResult {
+  questions: QuizQuestion[];
+}
+
+export interface AnswerEvaluationResult {
+  score: number;
+  maxScore: number;
+  passed: boolean;
+  feedback: string;
+  missingConcepts: string[];
+}
 
 export interface GenerateSessionInput {
   title: string;
@@ -96,8 +123,19 @@ async function callGeminiApi(
   apiKey: string,
   onProgress?: (step: string, progress: number) => void
 ): Promise<{ notes: RevisionNotes; quiz: QuizQuestion[] }> {
-  // Truncate safely to fit context window
-  const contentSnippet = extractedText.slice(0, 30000);
+  // Hierarchical chunking: if text exceeds prompt limits, assemble representative chunks across all modules
+  let contentSnippet = extractedText;
+  if (extractedText.length > 45000) {
+    const docId = 'temp_' + Date.now();
+    const chunks = chunkDocumentText(docId, extractedText, { targetChunkSize: 3000, overlap: 200 });
+    // Take balanced distribution of chunks across the entire document
+    const step = Math.max(1, Math.floor(chunks.length / 12));
+    const selectedChunks: string[] = [];
+    for (let i = 0; i < chunks.length && selectedChunks.length < 12; i += step) {
+      selectedChunks.push(`[Section ${i + 1} - Page ${chunks[i].pageNumber}]:\n${chunks[i].text}`);
+    }
+    contentSnippet = selectedChunks.join('\n\n---\n\n');
+  }
 
   const systemInstruction = `You are Nexora, an elite academic AI tutor. Your task is to transform reference lecture material into:
 1. Highly structured, exam-oriented revision notes (Overview, Key Concepts, Definitions, Core Explanations with formulas/code if applicable, Exam Essentials with traps, and Quick Recap).
@@ -825,4 +863,68 @@ export function getStoredApiKey(): string {
 export function setStoredApiKey(key: string) {
   if (typeof localStorage === 'undefined') return;
   localStorage.setItem('nexora_gemini_api_key', key.trim());
+}
+
+/**
+ * Modular AI Boundary 1: Document/Knowledge Extraction
+ */
+export async function extractDocumentKnowledge(
+  extractedText: string,
+  title: string,
+  pageCount: number,
+  apiKey?: string
+): Promise<RevisionNotes> {
+  const resolvedKey = (apiKey || getStoredApiKey() || '').trim();
+  if (resolvedKey.length > 10) {
+    const res = await callGeminiApi(extractedText, title, resolvedKey);
+    return res.notes;
+  }
+  return generateDynamicContentStudySession(extractedText, title, pageCount).notes;
+}
+
+/**
+ * Modular AI Boundary 2: Question Generation
+ */
+export async function generateGroundedQuestions(
+  notes: RevisionNotes,
+  extractedText: string,
+  title: string,
+  pageCount: number,
+  apiKey?: string
+): Promise<QuizQuestion[]> {
+  const resolvedKey = (apiKey || getStoredApiKey() || '').trim();
+  if (resolvedKey.length > 10) {
+    const res = await callGeminiApi(extractedText, title, resolvedKey);
+    return res.quiz;
+  }
+  return generateDynamicContentStudySession(extractedText, title, pageCount).quiz;
+}
+
+/**
+ * Modular AI Boundary 3: Answer Evaluation & Rubric Scoring
+ */
+export async function evaluateStudentAnswer(
+  questionPrompt: string,
+  studentAnswer: string,
+  modelAnswer: string,
+  maxMarks: number
+): Promise<AnswerEvaluationResult> {
+  // Offline deterministic fallback evaluation
+  const studentWords = new Set(studentAnswer.toLowerCase().split(/\s+/).filter((w) => w.length > 2));
+  const modelWords = modelAnswer.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
+  const matched = modelWords.filter((w) => studentWords.has(w));
+  const coverageRatio = modelWords.length > 0 ? matched.length / modelWords.length : 0.5;
+
+  const score = Math.round(coverageRatio * maxMarks * 10) / 10;
+  const passed = score >= maxMarks * 0.5;
+
+  return {
+    score,
+    maxScore: maxMarks,
+    passed,
+    feedback: passed
+      ? 'Good conceptual coverage of core principles with accurate key terminology.'
+      : 'Answer is missing critical key concepts from the source material.',
+    missingConcepts: modelWords.filter((w) => !studentWords.has(w)).slice(0, 3)
+  };
 }

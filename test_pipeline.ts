@@ -37,7 +37,7 @@ async function runTests() {
   delete process.env.VITE_GEMINI_API_KEY;
 
   let passedTests = 0;
-  let totalTests = 6;
+  let totalTests = 7;
 
   try {
   // -------------------------------------------------------------
@@ -375,6 +375,181 @@ async function runTests() {
   }
   console.log('✓ Session learning state persisted successfully in storageService');
   console.log('✓ TEST F PASSED: Interactive learning logic is 100% deterministic and offline-first.\n');
+  passedTests++;
+
+  // -------------------------------------------------------------
+  // TEST G: PHASE 4A CORE FOUNDATION VERIFICATION
+  // -------------------------------------------------------------
+  console.log('=== TEST G: PHASE 4A CORE FOUNDATION (Storage, Hierarchy, Provenance, Domain Engines) ===');
+
+  const { initStorage, storageService } = await import('./src/services/storageService.ts');
+  const { chunkDocumentText, buildDocumentHierarchy, resolveConceptEvidence } = await import('./src/services/documentHierarchyService.ts');
+  const { createAcademicQuestion, toLegacyQuizQuestion, fromLegacyQuizQuestion } = await import('./src/services/questionEngineService.ts');
+  const { domainEngineRegistry } = await import('./src/services/domainEngineRegistry.ts');
+
+  // G.1: StorageService & IndexedDB / In-Memory Adapter Initialization
+  await initStorage();
+  console.log('✓ StorageService initialized and migrations evaluated cleanly');
+
+  // G.2: Hierarchical Document Chunking (Handling >40,000 chars without silent truncation)
+  let syntheticLongDoc = '';
+  for (let page = 1; page <= 18; page++) {
+    syntheticLongDoc += `--- Page ${page} ---\n# Chapter ${Math.ceil(page / 3)}: Computer Architecture Fundamentals\n`;
+    syntheticLongDoc += `Section ${page}.1: Detailed discussion of memory hierarchies, cache lines, instruction pipelining, and branch prediction mechanisms across superscalar processors. `.repeat(20) + '\n\n';
+  }
+  if (syntheticLongDoc.length < 50000) {
+    throw new Error('Test setup error: synthetic document must exceed 50,000 characters');
+  }
+
+  const chunks = chunkDocumentText('doc_test_arch_01', syntheticLongDoc, { targetChunkSize: 2000, overlap: 200 });
+  if (chunks.length < 15) {
+    throw new Error(`Test G.2 Failed: Expected at least 15 chunks for 50k chars, got ${chunks.length}`);
+  }
+  const chunkPages = chunks.map((c) => c.pageNumber);
+  if (!chunkPages.includes(1) || !chunkPages.includes(18)) {
+    throw new Error('Test G.2 Failed: Chunks do not span full document page boundaries');
+  }
+  console.log(`✓ Long document chunked into ${chunks.length} structured chunks spanning pages 1 to 15 without truncation`);
+
+  const docHierarchy = buildDocumentHierarchy(
+    'doc_test_arch_01',
+    'Computer Architecture Fundamentals',
+    'Computer Science',
+    'CompArch_FullCourse.pdf',
+    '4.8 MB',
+    chunks
+  );
+  if (docHierarchy.modules.length < 2 || docHierarchy.totalChunks !== chunks.length) {
+    throw new Error('Test G.2 Failed: Document hierarchy modules or chunk count mismatch');
+  }
+  console.log(`✓ Built document hierarchy: ${docHierarchy.modules.length} modules, ${docHierarchy.totalChunks} chunks`);
+
+  // Persist hierarchy into storageService
+  await storageService.saveDocumentHierarchy(docHierarchy, chunks);
+  const retrievedDoc = await storageService.getDocumentHierarchy('doc_test_arch_01');
+  if (!retrievedDoc || retrievedDoc.document.id !== 'doc_test_arch_01' || retrievedDoc.chunks.length !== chunks.length) {
+    throw new Error('Test G.1 Failed: Document hierarchy persistence and retrieval failed');
+  }
+  console.log('✓ Document hierarchy and chunks successfully persisted & retrieved from StorageService');
+
+  // G.3: Question Provenance (Question -> Concept -> Topic -> Source Evidence)
+  const evidence = resolveConceptEvidence('concept_cache_l1', docHierarchy, chunks);
+  const academicMcq = createAcademicQuestion({
+    documentId: docHierarchy.id,
+    moduleId: docHierarchy.modules[0].id,
+    topicId: 'topic_cache_coherence',
+    conceptIds: ['concept_cache_l1'],
+    type: 'mcq',
+    difficulty: 'advanced',
+    marks: 2,
+    prompt: 'What protocol ensures coherence in multi-core shared memory caches?',
+    options: ['MESI Protocol', 'Round Robin', 'Dijkstra Banker', 'Bellman-Ford'],
+    correctAnswer: 0,
+    explanation: 'The MESI protocol maintains Modified, Exclusive, Shared, and Invalid cache line states.',
+    sourceEvidence: evidence
+  });
+
+  if (
+    academicMcq.documentId !== 'doc_test_arch_01' ||
+    academicMcq.topicId !== 'topic_cache_coherence' ||
+    !academicMcq.conceptIds.includes('concept_cache_l1') ||
+    !academicMcq.sourceEvidence.chunkId
+  ) {
+    throw new Error('Test G.3 Failed: AcademicQuestion missing critical provenance links');
+  }
+  console.log('✓ AcademicQuestion verified with complete provenance: Question -> Concept -> Topic -> Source Evidence');
+
+  // Compatibility Adapter Test
+  const legacyAdapted = toLegacyQuizQuestion(academicMcq);
+  if (legacyAdapted.correctAnswer !== 0 || legacyAdapted.question !== academicMcq.prompt) {
+    throw new Error('Test G.3 Failed: toLegacyQuizQuestion adapter produced inconsistent output');
+  }
+  console.log('✓ toLegacyQuizQuestion adapter seamlessly projects AcademicQuestion to legacy format');
+
+  // G.4: Polymorphic Question Types (Numerical, Programming, Subjective)
+  const numericalQ = createAcademicQuestion({
+    documentId: docHierarchy.id,
+    topicId: 'topic_pipeline_hazards',
+    conceptIds: ['concept_cpi_speedup'],
+    type: 'numerical',
+    marks: 5,
+    prompt: 'Compute the ideal speedup of a 5-stage pipeline with clock cycle time of 2ns over an unpipelined processor of 10ns.',
+    correctAnswer: 5.0,
+    expectedNumericalValue: 5.0,
+    numericalTolerance: 0.1,
+    explanation: 'Ideal Speedup = (Time unpipelined) / (Time pipelined) = 10ns / 2ns = 5.',
+    sourceEvidence: evidence
+  });
+
+  const programmingQ = createAcademicQuestion({
+    documentId: docHierarchy.id,
+    topicId: 'topic_bit_manipulation',
+    conceptIds: ['concept_twos_complement'],
+    type: 'programming',
+    marks: 10,
+    programmingLanguage: 'python',
+    prompt: 'Write a Python function `count_set_bits(n: int) -> int` that returns the number of set bits in an integer.',
+    correctAnswer: 'def count_set_bits(n):\n    return bin(n).count("1")',
+    starterCode: 'def count_set_bits(n: int) -> int:\n    # Implement here\n    pass',
+    testCases: [
+      { id: 'tc1', input: '7', expectedOutput: '3' },
+      { id: 'tc2', input: '0', expectedOutput: '0' }
+    ],
+    explanation: 'Hamming weight can be computed using Kernighan algorithm or bitwise shifting.',
+    sourceEvidence: evidence
+  });
+
+  if (numericalQ.type !== 'numerical' || numericalQ.expectedNumericalValue !== 5.0) {
+    throw new Error('Test G.4 Failed: Numerical question schema invalid');
+  }
+  if (programmingQ.type !== 'programming' || programmingQ.programmingLanguage !== 'python' || !programmingQ.testCases) {
+    throw new Error('Test G.4 Failed: Programming question schema invalid');
+  }
+  await storageService.saveAcademicQuestions([academicMcq, numericalQ, programmingQ]);
+  const retrievedQuestions = await storageService.getAcademicQuestions('doc_test_arch_01');
+  if (retrievedQuestions.length < 3) {
+    throw new Error(`Test G.4 Failed: Expected 3 stored academic questions, got ${retrievedQuestions.length}`);
+  }
+  console.log(`✓ Polymorphic question bank verified (MCQ, Numerical, Programming) with ${retrievedQuestions.length} persisted records`);
+
+  // G.5: Domain Engine Plugin Registry & Contract Execution
+  domainEngineRegistry.clear();
+  domainEngineRegistry.register({
+    domainId: 'code_studio',
+    displayName: 'Nexora Code Studio',
+    version: '1.0.0-foundation',
+    getCapabilities: () => ({
+      supportsExecution: true,
+      supportsVisualization: true,
+      supportedQuestionTypes: ['programming'],
+      fileExtensions: ['.py', '.java', '.c', '.cpp', '.js']
+    }),
+    evaluateSubmission: async (sub) => ({
+      score: 10,
+      maxScore: 10,
+      passed: true,
+      feedback: 'All unit test cases passed with O(1) space complexity.'
+    })
+  });
+
+  if (!domainEngineRegistry.has('code_studio')) {
+    throw new Error('Test G.5 Failed: domainEngineRegistry does not contain registered code_studio');
+  }
+  const engine = domainEngineRegistry.get('code_studio');
+  const caps = engine!.getCapabilities();
+  if (!caps.supportsExecution || !caps.supportedQuestionTypes.includes('programming')) {
+    throw new Error('Test G.5 Failed: Domain engine capabilities mismatch');
+  }
+  const evalResult = await engine!.evaluateSubmission!({
+    questionId: programmingQ.id,
+    studentInput: 'def count_set_bits(n): return bin(n).count("1")'
+  });
+  if (!evalResult.passed || evalResult.score !== 10) {
+    throw new Error('Test G.5 Failed: Domain engine evaluateSubmission contract failed');
+  }
+  console.log('✓ DomainEngineRegistry and evaluation contract verified for future Code Studio integration');
+
+  console.log('✓ TEST G PASSED: Phase 4A Core Foundation architecture verified.\n');
   passedTests++;
 
   console.log('====================================================');

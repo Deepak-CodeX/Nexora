@@ -11,6 +11,7 @@ import { ApiKeyModal } from './components/ApiKeyModal';
 import { WorkspaceDataModal } from './components/WorkspaceDataModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import {
+  initStorage,
   loadSessions,
   saveSession,
   deleteSession,
@@ -38,10 +39,17 @@ export function App() {
   const [isWorkspaceDataModalOpen, setIsWorkspaceDataModalOpen] = useState<boolean>(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
 
-  // Load persisted sessions on mount
+  // Load persisted sessions on mount and initialize IndexedDB
   useEffect(() => {
     const loaded = loadSessions();
     setSessions(loaded);
+    initStorage()
+      .then(() => {
+        setSessions(loadSessions());
+      })
+      .catch((err) => {
+        console.warn('[Nexora App] Storage initialization notice:', err);
+      });
   }, []);
 
   const handleNavigateDashboard = () => {

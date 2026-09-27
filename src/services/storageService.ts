@@ -1,38 +1,258 @@
-import type { StudySession, QuizResult } from '../types';
-import { INITIAL_RECENT_SESSIONS, DEMO_LECTURE_SESSION } from './demoData.ts';
+/**
+ * Nexora Academic OS - Storage Service
+ * Provides transactional IndexedDB persistence with versioned migrations,
+ * automatic localStorage fallback, in-memory caching, and 100% backward-compatibility.
+ */
 
-const STORAGE_KEY = 'nexora_study_sessions_v1';
+import type {
+  StudySession,
+  QuizResult,
+  AcademicDocument,
+  DocumentChunk,
+  AcademicQuestion,
+  IStorageService
+} from '../types';
+import { INITIAL_RECENT_SESSIONS, DEMO_LECTURE_SESSION } from './demoData.ts';
+import { dbAdapter, STORES } from './db/indexedDbAdapter.ts';
+import { chunkDocumentText, buildDocumentHierarchy } from './documentHierarchyService.ts';
+import { fromLegacyQuizQuestion } from './questionEngineService.ts';
+
+const LEGACY_STORAGE_KEY = 'nexora_study_sessions_v1';
+const MIGRATION_FLAG_KEY = 'nexora_idb_migrated_v1';
+
+// In-memory cache for synchronous read guarantees and test safety
+let memorySessionsCache: StudySession[] | null = null;
+let isInitialized = false;
+
+class StorageServiceImpl implements IStorageService {
+  /**
+   * Initializes IndexedDB, executes safe versioned migrations from localStorage,
+   * and populates memory cache.
+   */
+  public async initialize(): Promise<void> {
+    if (isInitialized) return;
+
+    try {
+      await dbAdapter.init();
+
+      // Check if migration from localStorage is needed
+      await this.runMigrations();
+
+      // Hydrate memory cache from IndexedDB
+      const idbSessions = await dbAdapter.getAll<StudySession>(STORES.STUDY_SESSIONS);
+      if (idbSessions && idbSessions.length > 0) {
+        memorySessionsCache = idbSessions;
+      } else {
+        // Fallback to localStorage or initial seeds
+        const localSessions = this.readLocalStorageSessions();
+        memorySessionsCache = localSessions;
+        // Seed IndexedDB with initial sessions
+        await dbAdapter.putBatch(STORES.STUDY_SESSIONS, localSessions);
+      }
+
+      isInitialized = true;
+    } catch (err) {
+      console.warn('[StorageService] IndexedDB init warning, using memory fallback:', err);
+      memorySessionsCache = this.readLocalStorageSessions();
+      isInitialized = true;
+    }
+  }
+
+  /**
+   * Migration 1: Copies localStorage sessions into IndexedDB, extracts chunks,
+   * and builds initial AcademicQuestion records without deleting localStorage.
+   */
+  private async runMigrations(): Promise<void> {
+    if (typeof localStorage === 'undefined') return;
+
+    const migrationDone = localStorage.getItem(MIGRATION_FLAG_KEY);
+    if (migrationDone === 'true') {
+      return;
+    }
+
+    try {
+      const raw = localStorage.getItem(LEGACY_STORAGE_KEY) || localStorage.getItem('nexora_study_sessions');
+      if (raw) {
+        const sessions: StudySession[] = JSON.parse(raw);
+        if (Array.isArray(sessions) && sessions.length > 0) {
+          console.log(`[StorageService] Migrating ${sessions.length} sessions from localStorage to IndexedDB...`);
+
+          // 1. Put sessions into IndexedDB study_sessions store
+          await dbAdapter.putBatch(STORES.STUDY_SESSIONS, sessions);
+
+          // 2. Extract and preserve document chunks and question bank entries
+          for (const s of sessions) {
+            const docId = s.id;
+            const chunks = chunkDocumentText(docId, s.extractedContent || '');
+            if (chunks.length > 0) {
+              await dbAdapter.putBatch(STORES.DOCUMENT_CHUNKS, chunks);
+              const docHierarchy = buildDocumentHierarchy(
+                docId,
+                s.title,
+                s.subject,
+                s.fileName,
+                s.fileSize,
+                chunks,
+                s.notes
+              );
+              await dbAdapter.put(STORES.DOCUMENTS, docHierarchy);
+            }
+
+            // Convert and store questions
+            if (s.quiz && s.quiz.length > 0) {
+              const academicQuestions = s.quiz.map((q) =>
+                fromLegacyQuizQuestion(q, docId, undefined, q.topic, s.notes?.keyConcepts?.map((c) => c.id))
+              );
+              await dbAdapter.putBatch(STORES.QUESTION_BANK, academicQuestions);
+            }
+          }
+
+          // Mark migration completed ONLY after successful transactions
+          localStorage.setItem(MIGRATION_FLAG_KEY, 'true');
+          console.log('[StorageService] Migration v1 completed successfully.');
+        }
+      }
+    } catch (migErr) {
+      console.error('[StorageService] Migration failed. Preserving localStorage untouched:', migErr);
+    }
+  }
+
+  private readLocalStorageSessions(): StudySession[] {
+    try {
+      if (typeof localStorage === 'undefined') {
+        return INITIAL_RECENT_SESSIONS;
+      }
+      const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (raw === null) {
+        this.writeLocalStorageSessions(INITIAL_RECENT_SESSIONS);
+        return INITIAL_RECENT_SESSIONS;
+      }
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+      return INITIAL_RECENT_SESSIONS;
+    } catch {
+      return INITIAL_RECENT_SESSIONS;
+    }
+  }
+
+  private writeLocalStorageSessions(sessions: StudySession[]): void {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(sessions));
+      }
+    } catch (e) {
+      console.warn('[StorageService] localStorage mirror write failed:', e);
+    }
+  }
+
+  // --- IStorageService Implementation ---
+
+  public async saveDocumentHierarchy(doc: AcademicDocument, chunks: DocumentChunk[]): Promise<void> {
+    await dbAdapter.put(STORES.DOCUMENTS, doc);
+    await dbAdapter.putBatch(STORES.DOCUMENT_CHUNKS, chunks);
+  }
+
+  public async getDocumentHierarchy(
+    docId: string
+  ): Promise<{ document: AcademicDocument; chunks: DocumentChunk[] } | null> {
+    const doc = await dbAdapter.get<AcademicDocument>(STORES.DOCUMENTS, docId);
+    if (!doc) return null;
+    const chunks = await dbAdapter.getByIndex<DocumentChunk>(
+      STORES.DOCUMENT_CHUNKS,
+      'documentId',
+      docId
+    );
+    return { document: doc, chunks };
+  }
+
+  public async saveAcademicQuestions(questions: AcademicQuestion[]): Promise<void> {
+    await dbAdapter.putBatch(STORES.QUESTION_BANK, questions);
+  }
+
+  public async getAcademicQuestions(documentId?: string, topicId?: string): Promise<AcademicQuestion[]> {
+    if (documentId) {
+      return dbAdapter.getByIndex<AcademicQuestion>(STORES.QUESTION_BANK, 'documentId', documentId);
+    }
+    if (topicId) {
+      return dbAdapter.getByIndex<AcademicQuestion>(STORES.QUESTION_BANK, 'topicId', topicId);
+    }
+    return dbAdapter.getAll<AcademicQuestion>(STORES.QUESTION_BANK);
+  }
+
+  public async saveStudySession(session: StudySession): Promise<void> {
+    saveSession(session);
+    await dbAdapter.put(STORES.STUDY_SESSIONS, session);
+  }
+
+  public async getStudySessions(): Promise<StudySession[]> {
+    const list = await dbAdapter.getAll<StudySession>(STORES.STUDY_SESSIONS);
+    return list.length > 0 ? list : loadSessions();
+  }
+
+  public async deleteStudySession(id: string): Promise<void> {
+    deleteSession(id);
+    await dbAdapter.delete(STORES.STUDY_SESSIONS, id);
+  }
+}
+
+export const storageService = new StorageServiceImpl();
+
+// ============================================================================
+// SYNCHRONOUS LEGACY API EXPORTS (100% Backward-Compatibility for Phase 1-3)
+// ============================================================================
+
+export function initStorage(): Promise<void> {
+  return storageService.initialize();
+}
 
 export function loadSessions(): StudySession[] {
+  if (memorySessionsCache !== null && memorySessionsCache.length > 0) {
+    return memorySessionsCache;
+  }
+
   try {
     if (typeof localStorage === 'undefined') {
-      return INITIAL_RECENT_SESSIONS;
+      memorySessionsCache = INITIAL_RECENT_SESSIONS;
+      return memorySessionsCache;
     }
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
     if (raw === null) {
-      // First-time visit: seed with initial realistic sessions
+      memorySessionsCache = INITIAL_RECENT_SESSIONS;
       saveSessions(INITIAL_RECENT_SESSIONS);
-      return INITIAL_RECENT_SESSIONS;
+      return memorySessionsCache;
     }
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      memorySessionsCache = parsed;
+      return memorySessionsCache;
     }
-    return INITIAL_RECENT_SESSIONS;
+    memorySessionsCache = INITIAL_RECENT_SESSIONS;
+    return memorySessionsCache;
   } catch (err) {
     console.warn('Error reading from localStorage, using initial sessions:', err);
-    return INITIAL_RECENT_SESSIONS;
+    memorySessionsCache = INITIAL_RECENT_SESSIONS;
+    return memorySessionsCache;
   }
 }
 
 export function saveSessions(sessions: StudySession[]): void {
+  memorySessionsCache = sessions;
+
+  // Mirror to localStorage
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+      localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(sessions));
     }
   } catch (err) {
-    console.error('Failed to save sessions to localStorage:', err);
+    console.error('Failed to mirror sessions to localStorage:', err);
   }
+
+  // Asynchronous mirror to IndexedDB
+  dbAdapter.putBatch(STORES.STUDY_SESSIONS, sessions).catch((e) => {
+    console.warn('[StorageService] IDB background sync error:', e);
+  });
 }
 
 export function saveSession(newSession: StudySession): StudySession[] {
@@ -40,6 +260,22 @@ export function saveSession(newSession: StudySession): StudySession[] {
   const filtered = existing.filter((s) => s.id !== newSession.id);
   const updated = [newSession, ...filtered];
   saveSessions(updated);
+
+  // Background hierarchy extraction & saving
+  if (newSession.extractedContent) {
+    const chunks = chunkDocumentText(newSession.id, newSession.extractedContent);
+    const docHierarchy = buildDocumentHierarchy(
+      newSession.id,
+      newSession.title,
+      newSession.subject,
+      newSession.fileName,
+      newSession.fileSize,
+      chunks,
+      newSession.notes
+    );
+    storageService.saveDocumentHierarchy(docHierarchy, chunks).catch(() => {});
+  }
+
   return updated;
 }
 
@@ -47,6 +283,7 @@ export function deleteSession(id: string): StudySession[] {
   const existing = loadSessions();
   const updated = existing.filter((s) => s.id !== id);
   saveSessions(updated);
+  dbAdapter.delete(STORES.STUDY_SESSIONS, id).catch(() => {});
   return updated;
 }
 
@@ -104,7 +341,5 @@ export function updateSessionLearningState(
 }
 
 export function getDemoSession(): StudySession {
-  // Return a clean clone of the demo session
   return JSON.parse(JSON.stringify(DEMO_LECTURE_SESSION));
 }
-
