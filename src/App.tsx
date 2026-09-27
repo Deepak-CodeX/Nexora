@@ -15,6 +15,7 @@ import {
   saveSession,
   deleteSession,
   updateSessionQuizResults,
+  updateSessionLearningState,
   getDemoSession
 } from './services/storageService';
 import { extractTextFromFile } from './services/documentExtractor';
@@ -172,6 +173,18 @@ export function App() {
     }
   };
 
+  const handleUpdateLearningState = (learningStateUpdate: Partial<StudySession['learningState']>) => {
+    if (!currentSession) return;
+    const { updatedSessions, updatedSession } = updateSessionLearningState(
+      currentSession.id,
+      learningStateUpdate
+    );
+    setSessions(updatedSessions);
+    if (updatedSession) {
+      setCurrentSession(updatedSession);
+    }
+  };
+
   const handleImportSessions = (importedSessions: StudySession[]) => {
     importedSessions.forEach((s) => saveSession(s));
     const refreshed = loadSessions();
@@ -252,6 +265,7 @@ export function App() {
                   currentTab={activeWorkspaceTab}
                   onTabChange={(tab) => setActiveWorkspaceTab(tab)}
                   onUpdateQuizResults={handleUpdateQuizResults}
+                  onUpdateLearningState={handleUpdateLearningState}
                 />
               )}
             </ErrorBoundary>

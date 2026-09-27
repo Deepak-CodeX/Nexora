@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Award,
@@ -9,12 +9,15 @@ import {
   BookOpen,
   Clock,
   Printer,
-  ChevronDown,
   Sparkles,
   Target,
-  FileCheck
+  FileCheck,
+  Layers,
+  Flag,
+  Check,
+  X
 } from 'lucide-react';
-import type { QuizQuestion, QuizResult } from '../types';
+import type { QuizQuestion, QuizResult, QuizLearningMode } from '../types';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { Badge } from './ui/Badge';
@@ -26,6 +29,8 @@ interface QuizResultsViewProps {
   onRetakeQuiz: () => void;
   onNavigateToSection: (sectionId: string) => void;
   onReviewAllNotes: () => void;
+  onStartTargetedQuiz?: (mode: QuizLearningMode) => void;
+  onOpenFlashcards?: () => void;
 }
 
 export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
@@ -34,15 +39,20 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
   lectureTitle,
   onRetakeQuiz,
   onNavigateToSection,
-  onReviewAllNotes
+  onReviewAllNotes,
+  onStartTargetedQuiz,
+  onOpenFlashcards
 }) => {
-  const { score, totalQuestions, percentage, timeSpentSeconds, weakTopics, topicPerformance, answers } =
+  const { score, totalQuestions, percentage, timeSpentSeconds, weakTopics, topicPerformance, answers, markedForReview } =
     results;
 
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'incorrect' | 'marked'>('all');
+
+  const incorrectCount = totalQuestions - score;
   const isHigh = percentage >= 80;
   const isMedium = percentage >= 60 && percentage < 80;
 
-  // Trigger celebration confetti for good scores
+  // Trigger celebration confetti for high scores
   useEffect(() => {
     if (percentage >= 70) {
       try {
@@ -63,6 +73,14 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
     return `${m}m ${s}s`;
   };
 
+  const filteredQuiz = quiz.filter((q) => {
+    const isIncorrect = answers[q.id] !== undefined && answers[q.id] !== q.correctAnswer;
+    const isMarked = markedForReview?.includes(q.id);
+    if (reviewFilter === 'incorrect') return isIncorrect;
+    if (reviewFilter === 'marked') return isMarked;
+    return true;
+  });
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-fadeIn">
       {/* Top Banner & Main Score Card */}
@@ -81,7 +99,7 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
             >
               <span className="text-3xl font-extrabold">{percentage}%</span>
               <span className="text-xs uppercase tracking-wider font-semibold opacity-80">
-                Score
+                Accuracy
               </span>
             </div>
 
@@ -97,11 +115,22 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
                   ? 'Good Progress — Targeted Revision Recommended'
                   : 'Foundational Revision Needed'}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                You answered <strong className="text-slate-900 dark:text-slate-100">{score}</strong> out of{' '}
-                <strong className="text-slate-900 dark:text-slate-100">{totalQuestions}</strong> questions correctly in{' '}
-                <strong className="text-slate-900 dark:text-slate-100">{formatTimer(timeSpentSeconds)}</strong>.
-              </p>
+              <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-slate-500 dark:text-slate-400 pt-1">
+                <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{score} Correct</span>
+                </span>
+                <span>•</span>
+                <span className="flex items-center gap-1 text-rose-600 dark:text-rose-400 font-semibold">
+                  <AlertTriangle className="w-4 h-4" />
+                  <span>{incorrectCount} Incorrect</span>
+                </span>
+                <span>•</span>
+                <span className="flex items-center gap-1 text-slate-600 dark:text-slate-400">
+                  <Clock className="w-4 h-4" />
+                  <span>{formatTimer(timeSpentSeconds)}</span>
+                </span>
+              </div>
             </div>
           </div>
 
@@ -123,6 +152,56 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
             >
               Retake Quiz
             </Button>
+          </div>
+        </div>
+
+        {/* Suggested Next Study Action Callout */}
+        <div className="p-5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+              <Sparkles className="w-4 h-4" />
+              <span>Recommended Next Step</span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+              {weakTopics.length > 0
+                ? `You missed questions in ${weakTopics.length} topic${weakTopics.length > 1 ? 's' : ''}. Complete targeted revision to solidify your understanding.`
+                : 'You mastered all tested topics! Review the notes cheat-sheet or test your recall with interactive flashcards.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0 no-print">
+            {weakTopics.length > 0 && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => onNavigateToSection(weakTopics[0].targetSectionId)}
+                leftIcon={<BookOpen className="w-3.5 h-3.5" />}
+              >
+                Review Top Weak Topic
+              </Button>
+            )}
+
+            {incorrectCount > 0 && onStartTargetedQuiz && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onStartTargetedQuiz('missed')}
+                leftIcon={<RotateCcw className="w-3.5 h-3.5 text-rose-500" />}
+              >
+                Retake Missed Only ({incorrectCount})
+              </Button>
+            )}
+
+            {onOpenFlashcards && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onOpenFlashcards}
+                leftIcon={<Layers className="w-3.5 h-3.5 text-indigo-500" />}
+              >
+                Practice Flashcards
+              </Button>
+            )}
           </div>
         </div>
 
@@ -182,10 +261,10 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
                   </div>
 
                   {/* Crucial Action: Review Topic deep link */}
-                  <div className="pt-2 no-print">
+                  <div className="pt-2 no-print flex gap-2">
                     <button
                       onClick={() => onNavigateToSection(item.targetSectionId)}
-                      className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-white dark:bg-[#182234] hover:bg-rose-50/80 dark:hover:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold text-xs rounded-xl border border-rose-200 dark:border-rose-900/60 shadow-xs transition-all hover:scale-[1.01]"
+                      className="flex-1 flex items-center justify-center gap-2 py-2 px-3 bg-white dark:bg-[#182234] hover:bg-rose-50/80 dark:hover:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold text-xs rounded-xl border border-rose-200 dark:border-rose-900/60 shadow-xs transition-all hover:scale-[1.01]"
                     >
                       <BookOpen className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                       <span>Review Topic in Revision Notes</span>
@@ -243,21 +322,62 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
         </div>
       </Card>
 
-      {/* Comprehensive Question-by-Question Review */}
+      {/* Comprehensive Question-by-Question Review with Filter Tabs */}
       <Card padding="lg" className="space-y-6">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-            Detailed Question & Answer Review
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Compare your chosen responses against the grounded source material
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+              Detailed Question & Answer Review
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Inspect your answers against the grounded source lecture text
+            </p>
+          </div>
+
+          {/* Filter Pills */}
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-[#182234] rounded-xl border border-slate-200 dark:border-slate-700/60 text-xs">
+            <button
+              onClick={() => setReviewFilter('all')}
+              className={`px-3 py-1 rounded-lg font-semibold transition-all ${
+                reviewFilter === 'all'
+                  ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              All ({quiz.length})
+            </button>
+            {incorrectCount > 0 && (
+              <button
+                onClick={() => setReviewFilter('incorrect')}
+                className={`px-3 py-1 rounded-lg font-semibold transition-all ${
+                  reviewFilter === 'incorrect'
+                    ? 'bg-white dark:bg-rose-600 text-rose-700 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Incorrect ({incorrectCount})
+              </button>
+            )}
+            {markedForReview && markedForReview.length > 0 && (
+              <button
+                onClick={() => setReviewFilter('marked')}
+                className={`px-3 py-1 rounded-lg font-semibold transition-all ${
+                  reviewFilter === 'marked'
+                    ? 'bg-white dark:bg-amber-600 text-amber-700 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Flagged ({markedForReview.length})
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="space-y-4">
-          {quiz.map((q, idx) => {
+          {filteredQuiz.map((q, idx) => {
             const userChoice = answers[q.id];
             const isCorrect = userChoice === q.correctAnswer;
+            const isMarked = markedForReview?.includes(q.id);
             const optionLetters = ['A', 'B', 'C', 'D'];
 
             return (
@@ -281,6 +401,12 @@ export const QuizResultsView: React.FC<QuizResultsViewProps> = ({
                     <span className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
                       {q.topic}
                     </span>
+                    {isMarked && (
+                      <span className="text-[10px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-950/70 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <Flag className="w-3 h-3 fill-amber-500 text-amber-500" />
+                        <span>Flagged</span>
+                      </span>
+                    )}
                   </div>
                   <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
                     {q.sourceReference}

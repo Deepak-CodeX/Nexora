@@ -57,6 +57,29 @@
   .nexora-surface-subtle {
     @apply bg-slate-50 dark:bg-[#182234] border border-slate-200/80 dark:border-slate-700/60;
   }
+
+  /* Flashcard 3D perspective and flip */
+  .perspective-1000 {
+    perspective: 1000px;
+  }
+  .transform-style-preserve-3d {
+    transform-style: preserve-3d;
+  }
+  .backface-hidden {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .rotate-y-180 {
+    transform: rotateY(180deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Print optimizations for study cheat-sheet */

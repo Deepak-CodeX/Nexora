@@ -8,9 +8,12 @@ import {
   Printer,
   ChevronRight,
   Sparkles,
-  ExternalLink
+  CheckCircle2,
+  AlertTriangle,
+  Layers,
+  ArrowRight
 } from 'lucide-react';
-import type { StudySession, WorkspaceTab, QuizResult } from '../types';
+import type { StudySession, WorkspaceTab, QuizResult, SessionLearningState, QuizLearningMode } from '../types';
 import { RevisionNotesView } from './RevisionNotesView';
 import { PracticeQuizView } from './PracticeQuizView';
 import { QuizResultsView } from './QuizResultsView';
@@ -22,6 +25,7 @@ interface StudySessionViewProps {
   currentTab?: WorkspaceTab;
   onTabChange?: (tab: WorkspaceTab) => void;
   onUpdateQuizResults: (results: QuizResult) => void;
+  onUpdateLearningState?: (update: Partial<SessionLearningState>) => void;
 }
 
 export const StudySessionView: React.FC<StudySessionViewProps> = ({
@@ -29,11 +33,15 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
   initialTab = 'notes',
   currentTab,
   onTabChange,
-  onUpdateQuizResults
+  onUpdateQuizResults,
+  onUpdateLearningState
 }) => {
   const [internalTab, setInternalTab] = useState<WorkspaceTab>(
     currentTab || initialTab || (session.results ? 'results' : 'notes')
   );
+
+  const [activeQuizMode, setActiveQuizMode] = useState<QuizLearningMode>('standard');
+  const [showSourceModal, setShowSourceModal] = useState<boolean>(false);
 
   useEffect(() => {
     if (currentTab) {
@@ -48,9 +56,8 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
     onTabChange?.(tab);
   };
 
-  const [showSourceModal, setShowSourceModal] = useState<boolean>(false);
-
-  const handleStartQuiz = () => {
+  const handleStartQuiz = (mode: QuizLearningMode = 'standard') => {
+    setActiveQuizMode(mode);
     handleTabSelect('quiz');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -62,11 +69,25 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
   };
 
   const handleRetakeQuiz = () => {
+    setActiveQuizMode('standard');
     handleTabSelect('quiz');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleStartTargetedQuiz = (mode: QuizLearningMode) => {
+    setActiveQuizMode(mode);
+    handleTabSelect('quiz');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenFlashcards = () => {
+    onUpdateLearningState?.({ notesViewMode: 'flashcards' });
+    handleTabSelect('notes');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleNavigateToSection = (sectionId: string) => {
+    onUpdateLearningState?.({ notesViewMode: 'document' });
     handleTabSelect('notes');
     setTimeout(() => {
       const elem = document.getElementById(sectionId);
@@ -82,9 +103,24 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
   };
 
   const handleReviewAllNotes = () => {
+    onUpdateLearningState?.({ notesViewMode: 'document' });
     handleTabSelect('notes');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  // Study Session Completion Progress Calculations
+  const hasNotes = !!session.notes;
+  const hasTakenQuiz = !!session.results;
+  const knownCardsCount = session.learningState?.knownFlashcardIds?.length || 0;
+  const totalConcepts = session.notes?.keyConcepts?.length || 0;
+  const totalQuizQuestions = session.quiz?.length || 0;
+  const quizScore = session.results?.score || 0;
+  const weakTopicsCount = session.results?.weakTopics?.length || 0;
+
+  let progressPercentage = 25; // 25% from lecture ingestion & notes generated
+  if (knownCardsCount > 0 || hasNotes) progressPercentage += 25; // 50% from notes/flashcard study
+  if (hasTakenQuiz) progressPercentage += 30; // 80% from quiz attempt
+  if (hasTakenQuiz && weakTopicsCount === 0) progressPercentage = 100; // 100% full mastery
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-slate-50/50 dark:bg-[#0b0f19] pb-16">
@@ -158,6 +194,43 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Study Session Completion Progress Bar */}
+        <div className="bg-slate-50 dark:bg-[#141d2c] border-t border-slate-100 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 py-2">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 font-medium">
+              <span className="font-bold text-slate-800 dark:text-slate-200">Study Session Progress:</span>
+              <span className="font-mono text-indigo-600 dark:text-indigo-400 font-bold">{progressPercentage}%</span>
+              <span>•</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {progressPercentage >= 100
+                  ? 'All sections & topics mastered!'
+                  : hasTakenQuiz
+                  ? `${weakTopicsCount} weak topic(s) remaining for complete retention`
+                  : 'Notes synthesized — quiz pending'}
+              </span>
+            </div>
+
+            {/* Stepper Dots */}
+            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Ingested
+              </span>
+              <span>→</span>
+              <span className={`flex items-center gap-1 font-semibold ${hasNotes ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+                {hasNotes ? <CheckCircle2 className="w-3.5 h-3.5" /> : null} Notes & Flashcards
+              </span>
+              <span>→</span>
+              <span className={`flex items-center gap-1 font-semibold ${hasTakenQuiz ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+                {hasTakenQuiz ? <CheckCircle2 className="w-3.5 h-3.5" /> : null} Practice Quiz
+              </span>
+              <span>→</span>
+              <span className={`flex items-center gap-1 font-semibold ${hasTakenQuiz && weakTopicsCount === 0 ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+                {hasTakenQuiz && weakTopicsCount === 0 ? <CheckCircle2 className="w-3.5 h-3.5" /> : null} Mastery
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Main Tab Render */}
@@ -166,7 +239,9 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
           <RevisionNotesView
             notes={session.notes}
             pageCount={session.pageCount}
-            onStartQuiz={handleStartQuiz}
+            learningState={session.learningState}
+            onUpdateLearningState={onUpdateLearningState}
+            onStartQuiz={() => handleStartQuiz('standard')}
             onOpenSourceInspector={() => setShowSourceModal(true)}
           />
         )}
@@ -175,6 +250,10 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
           <PracticeQuizView
             quiz={session.quiz}
             lectureTitle={session.title}
+            previousResults={session.results}
+            learningState={session.learningState}
+            initialMode={activeQuizMode}
+            onUpdateLearningState={onUpdateLearningState}
             onSubmitQuiz={handleSubmitQuiz}
             onBackToNotes={() => handleTabSelect('notes')}
           />
@@ -188,6 +267,8 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
             onRetakeQuiz={handleRetakeQuiz}
             onNavigateToSection={handleNavigateToSection}
             onReviewAllNotes={handleReviewAllNotes}
+            onStartTargetedQuiz={handleStartTargetedQuiz}
+            onOpenFlashcards={handleOpenFlashcards}
           />
         )}
       </div>

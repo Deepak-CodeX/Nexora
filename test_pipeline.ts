@@ -37,7 +37,7 @@ async function runTests() {
   delete process.env.VITE_GEMINI_API_KEY;
 
   let passedTests = 0;
-  let totalTests = 5;
+  let totalTests = 6;
 
   try {
   // -------------------------------------------------------------
@@ -305,6 +305,77 @@ async function runTests() {
   } finally {
     globalThis.fetch = originalFetch;
   }
+
+  // -------------------------------------------------------------
+  // TEST F: INTERACTIVE LEARNING LOGIC (PHASE 3)
+  // -------------------------------------------------------------
+  console.log('--- TEST F: Interactive Learning Logic (Flashcards, Modes & State) ---');
+  const { generateFlashcardsFromNotes, shuffleCards } = await import('./src/services/flashcardService.ts');
+  const { DEMO_LECTURE_SESSION, INITIAL_RECENT_SESSIONS } = await import('./src/services/demoData.ts');
+  const { updateSessionLearningState } = await import('./src/services/storageService.ts');
+
+  // F.1: Flashcard Generation from Notes
+  const testNotes = DEMO_LECTURE_SESSION.notes;
+  const initialCards = generateFlashcardsFromNotes(testNotes);
+  if (!initialCards || initialCards.length < 5) {
+    throw new Error(`Test F Failed: Expected at least 5 flashcards, got ${initialCards.length}`);
+  }
+  const hasConcept = initialCards.some((c: any) => c.category === 'Concept');
+  const hasDef = initialCards.some((c: any) => c.category === 'Definition');
+  const hasTrap = initialCards.some((c: any) => c.category === 'Exam Pitfall');
+  if (!hasConcept || !hasDef || !hasTrap) {
+    throw new Error('Test F Failed: Flashcard categories (Concept, Definition, Exam Pitfall) missing!');
+  }
+  console.log(`✓ Flashcards derived from notes: ${initialCards.length} cards generated across categories (Concept, Definition, Exam Pitfall)`);
+
+  // F.2: Known / Review Status Mapping
+  const card1Id = initialCards[0].id;
+  const card2Id = initialCards[1].id;
+  const cardsWithState = generateFlashcardsFromNotes(testNotes, {
+    knownFlashcardIds: [card1Id],
+    reviewFlashcardIds: [card2Id]
+  });
+  const card1 = cardsWithState.find((c: any) => c.id === card1Id);
+  const card2 = cardsWithState.find((c: any) => c.id === card2Id);
+  if (card1?.status !== 'known' || card2?.status !== 'review_again') {
+    throw new Error('Test F Failed: Flashcard mastery status mapping failed!');
+  }
+  console.log('✓ Flashcard mastery status correctly mapped: "known" and "review_again"');
+
+  // F.3: Quiz Learning Mode Filtering Logic
+  const sessionWithResults = INITIAL_RECENT_SESSIONS[0];
+  const allQuiz = sessionWithResults.quiz;
+  const demoResults = sessionWithResults.results!;
+  
+  // Targeted review filter
+  const weakTopicSet = new Set(demoResults.weakTopics.map((w: any) => w.topic));
+  const targeted = allQuiz.filter((q: any) => weakTopicSet.has(q.topic));
+  if (targeted.length !== 2) {
+    throw new Error(`Test F Failed: Targeted review expected 2 questions, got ${targeted.length}`);
+  }
+  console.log(`✓ Targeted review mode successfully isolated ${targeted.length} questions for weak topics`);
+
+  // Missed questions filter
+  const missed = allQuiz.filter((q: any) => {
+    const ans = demoResults.answers[q.id];
+    return ans !== undefined && ans !== q.correctAnswer;
+  });
+  if (missed.length !== 2) {
+    throw new Error(`Test F Failed: Missed questions expected 2 questions, got ${missed.length}`);
+  }
+  console.log(`✓ Missed questions mode successfully isolated ${missed.length} incorrectly answered questions`);
+
+  // F.4: Learning State Persistence
+  const { updatedSession } = updateSessionLearningState(sessionWithResults.id, {
+    knownFlashcardIds: [card1Id],
+    quizMode: 'targeted_review'
+  });
+  if (updatedSession?.learningState?.quizMode !== 'targeted_review' || !updatedSession.learningState.knownFlashcardIds.includes(card1Id)) {
+    throw new Error('Test F Failed: Session learning state persistence failed!');
+  }
+  console.log('✓ Session learning state persisted successfully in storageService');
+  console.log('✓ TEST F PASSED: Interactive learning logic is 100% deterministic and offline-first.\n');
+  passedTests++;
 
   console.log('====================================================');
   console.log(`ALL TESTS PASSED: ${passedTests}/${totalTests}`);

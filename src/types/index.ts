@@ -79,6 +79,25 @@ export interface QuizResult {
   completedAt: string;
 }
 
+export interface Flashcard {
+  id: string;
+  front: string;
+  back: string;
+  category: 'Concept' | 'Definition' | 'Exam Pitfall' | 'Formula';
+  sourceReference: string;
+  status?: 'known' | 'review_again' | 'unseen';
+}
+
+export type QuizLearningMode = 'standard' | 'targeted_review' | 'missed' | 'marked';
+
+export interface SessionLearningState {
+  knownFlashcardIds: string[];
+  reviewFlashcardIds: string[];
+  quizMode?: QuizLearningMode;
+  notesViewMode?: 'document' | 'flashcards';
+  completedSections?: string[];
+}
+
 export interface StudySession {
   id: string;
   title: string;
@@ -90,8 +109,10 @@ export interface StudySession {
   notes: RevisionNotes;
   quiz: QuizQuestion[];
   results?: QuizResult;
+  learningState?: SessionLearningState;
   createdAt: string;
 }
 
 export type AppView = 'dashboard' | 'upload' | 'processing' | 'workspace';
 export type WorkspaceTab = 'notes' | 'quiz' | 'results';
+

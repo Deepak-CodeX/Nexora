@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   HelpCircle,
   Flag,
@@ -8,9 +8,15 @@ import {
   AlertCircle,
   Send,
   BookOpen,
-  Clock
+  Clock,
+  Sparkles,
+  Zap,
+  Target,
+  RotateCcw,
+  Check,
+  X
 } from 'lucide-react';
-import type { QuizQuestion, QuizResult, WeakTopicAnalysis, TopicScore } from '../types';
+import type { QuizQuestion, QuizResult, WeakTopicAnalysis, TopicScore, QuizLearningMode, SessionLearningState } from '../types';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { Badge } from './ui/Badge';
@@ -18,6 +24,10 @@ import { Badge } from './ui/Badge';
 interface PracticeQuizViewProps {
   quiz: QuizQuestion[];
   lectureTitle: string;
+  previousResults?: QuizResult;
+  learningState?: SessionLearningState;
+  initialMode?: QuizLearningMode;
+  onUpdateLearningState?: (update: Partial<SessionLearningState>) => void;
   onSubmitQuiz: (result: QuizResult) => void;
   onBackToNotes: () => void;
 }
@@ -25,15 +35,80 @@ interface PracticeQuizViewProps {
 export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
   quiz,
   lectureTitle,
+  previousResults,
+  learningState,
+  initialMode = 'standard',
+  onUpdateLearningState,
   onSubmitQuiz,
   onBackToNotes
 }) => {
+  const [learningMode, setLearningMode] = useState<QuizLearningMode>(
+    learningState?.quizMode || initialMode
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
-  const [markedForReview, setMarkedForReview] = useState<string[]>([]);
+  const [checkedQuestions, setCheckedQuestions] = useState<Record<string, boolean>>({});
+  const [instantFeedback, setInstantFeedback] = useState<boolean>(true);
+  const [markedForReview, setMarkedForReview] = useState<string[]>(
+    previousResults?.markedForReview || []
+  );
   const [startTime] = useState<number>(Date.now());
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
+
+  // Derive mode-specific question sets
+  const weakTopicNames = useMemo(
+    () => new Set(previousResults?.weakTopics.map((w) => w.topic) || []),
+    [previousResults]
+  );
+
+  const missedQuestionIds = useMemo(() => {
+    if (!previousResults?.answers) return new Set<string>();
+    const missed = new Set<string>();
+    quiz.forEach((q) => {
+      const recorded = previousResults.answers[q.id];
+      if (recorded !== undefined && recorded !== q.correctAnswer) {
+        missed.add(q.id);
+      }
+    });
+    return missed;
+  }, [quiz, previousResults]);
+
+  const targetedQuestions = useMemo(
+    () => quiz.filter((q) => weakTopicNames.has(q.topic)),
+    [quiz, weakTopicNames]
+  );
+
+  const missedQuestions = useMemo(
+    () => quiz.filter((q) => missedQuestionIds.has(q.id)),
+    [quiz, missedQuestionIds]
+  );
+
+  const markedQuestions = useMemo(
+    () => quiz.filter((q) => markedForReview.includes(q.id)),
+    [quiz, markedForReview]
+  );
+
+  // Active question set based on learning mode
+  const activeQuestions = useMemo(() => {
+    if (learningMode === 'targeted_review' && targetedQuestions.length > 0) {
+      return targetedQuestions;
+    }
+    if (learningMode === 'missed' && missedQuestions.length > 0) {
+      return missedQuestions;
+    }
+    if (learningMode === 'marked' && markedQuestions.length > 0) {
+      return markedQuestions;
+    }
+    return quiz;
+  }, [learningMode, quiz, targetedQuestions, missedQuestions, markedQuestions]);
+
+  // Handle mode switch
+  const handleModeChange = (mode: QuizLearningMode) => {
+    setLearningMode(mode);
+    setCurrentIndex(0);
+    onUpdateLearningState?.({ quizMode: mode });
+  };
 
   // Timer ticker
   useEffect(() => {
@@ -71,19 +146,33 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
     );
   }
 
-  const currentQuestion = quiz[currentIndex] || quiz[0];
-  const total = quiz.length;
-  const answeredCount = Object.keys(selectedAnswers).length;
+  const currentQuestion = activeQuestions[currentIndex] || activeQuestions[0];
+  const total = activeQuestions.length;
+  const answeredCount = Object.keys(selectedAnswers).filter((id) =>
+    activeQuestions.some((q) => q.id === id)
+  ).length;
   const isCurrentMarked = currentQuestion ? markedForReview.includes(currentQuestion.id) : false;
+  const isCurrentChecked = currentQuestion ? !!checkedQuestions[currentQuestion.id] : false;
+  const currentSelectedOption = currentQuestion ? selectedAnswers[currentQuestion.id] : undefined;
 
   const handleSelectOption = (optionIndex: number) => {
+    if (!currentQuestion) return;
     setSelectedAnswers((prev) => ({
       ...prev,
       [currentQuestion.id]: optionIndex
     }));
   };
 
+  const handleCheckAnswer = () => {
+    if (!currentQuestion || currentSelectedOption === undefined) return;
+    setCheckedQuestions((prev) => ({
+      ...prev,
+      [currentQuestion.id]: true
+    }));
+  };
+
   const handleToggleMark = () => {
+    if (!currentQuestion) return;
     setMarkedForReview((prev) =>
       prev.includes(currentQuestion.id)
         ? prev.filter((id) => id !== currentQuestion.id)
@@ -104,11 +193,11 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
   };
 
   const handleFinalSubmit = () => {
-    // Calculate score, topic breakdown and weak topics
+    // Calculate score, topic breakdown and weak topics across active questions
     let correctCount = 0;
     const topicStats: Record<string, { correct: number; total: number; missedDiagnoses: string[] }> = {};
 
-    quiz.forEach((q) => {
+    activeQuestions.forEach((q) => {
       const selected = selectedAnswers[q.id];
       const isCorrect = selected === q.correctAnswer;
 
@@ -146,7 +235,6 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
       if (isMastered) {
         strongTopics.push(topic);
       } else {
-        // Find diagnosis
         const missed = stats.total - stats.correct;
         weakTopics.push({
           topic,
@@ -195,16 +283,42 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-              Practice Quiz
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                Practice Quiz
+              </span>
+              <Badge variant="brand" size="xs">
+                {learningMode === 'standard'
+                  ? 'Standard Mode'
+                  : learningMode === 'targeted_review'
+                  ? 'Targeted Weak Topics'
+                  : learningMode === 'missed'
+                  ? 'Missed Questions'
+                  : 'Marked Questions'}
+              </Badge>
+            </div>
             <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate max-w-sm">
               {lectureTitle}
             </h2>
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4">
+          {/* Instant feedback toggle */}
+          <button
+            onClick={() => setInstantFeedback((prev) => !prev)}
+            className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
+              instantFeedback
+                ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                : 'bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+            }`}
+            title="Toggle instant answer explanations"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{instantFeedback ? 'Feedback: On' : 'Feedback: Exam'}</span>
+          </button>
+
+          {/* Timer */}
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono font-semibold text-slate-700 dark:text-slate-300">
             <Clock className="w-3.5 h-3.5 text-slate-500" />
             <span>{formatTimer(elapsedSeconds)}</span>
@@ -220,6 +334,74 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
           </Button>
         </div>
       </Card>
+
+      {/* Learning Mode Selection Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/90 dark:bg-[#182234] rounded-2xl border border-slate-200 dark:border-slate-700/60 text-xs">
+        <button
+          onClick={() => handleModeChange('standard')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+            learningMode === 'standard'
+              ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-2xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <span>All Questions</span>
+          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-800 text-current">
+            {quiz.length}
+          </span>
+        </button>
+
+        {targetedQuestions.length > 0 && (
+          <button
+            onClick={() => handleModeChange('targeted_review')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+              learningMode === 'targeted_review'
+                ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Target className="w-3.5 h-3.5 text-amber-500" />
+            <span>Targeted Review</span>
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-bold">
+              {targetedQuestions.length}
+            </span>
+          </button>
+        )}
+
+        {missedQuestions.length > 0 && (
+          <button
+            onClick={() => handleModeChange('missed')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+              learningMode === 'missed'
+                ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-rose-500" />
+            <span>Missed Questions</span>
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 font-bold">
+              {missedQuestions.length}
+            </span>
+          </button>
+        )}
+
+        {markedQuestions.length > 0 && (
+          <button
+            onClick={() => handleModeChange('marked')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+              learningMode === 'marked'
+                ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Flag className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+            <span>Flagged</span>
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-800 text-current font-bold">
+              {markedQuestions.length}
+            </span>
+          </button>
+        )}
+      </div>
 
       {/* Progress & Question Index Pills */}
       <Card padding="sm" className="space-y-3">
@@ -242,10 +424,12 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
 
         {/* Question Selector Pills */}
         <div className="flex flex-wrap gap-2 pt-1">
-          {quiz.map((q, idx) => {
+          {activeQuestions.map((q, idx) => {
             const isAnswered = selectedAnswers[q.id] !== undefined;
             const isMarked = markedForReview.includes(q.id);
             const isCurrent = idx === currentIndex;
+            const isChecked = checkedQuestions[q.id];
+            const isCorrect = isChecked && selectedAnswers[q.id] === q.correctAnswer;
 
             return (
               <button
@@ -254,6 +438,10 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
                 className={`relative w-8 h-8 rounded-lg text-xs font-bold transition-all ${
                   isCurrent
                     ? 'ring-2 ring-indigo-500 ring-offset-1 bg-indigo-600 text-white'
+                    : isChecked
+                    ? isCorrect
+                      ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                      : 'bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
                     : isAnswered
                     ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -307,38 +495,86 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
         {/* Options List */}
         <div className="space-y-3">
           {currentQuestion.options.map((opt, optIdx) => {
-            const isSelected = selectedAnswers[currentQuestion.id] === optIdx;
+            const isSelected = currentSelectedOption === optIdx;
+            const isRightAnswer = currentQuestion.correctAnswer === optIdx;
             const optionLetters = ['A', 'B', 'C', 'D'];
+
+            let borderClass = 'border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:bg-slate-50/50 dark:hover:bg-slate-800/40';
+            let letterClass = 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
+
+            if (isCurrentChecked && instantFeedback) {
+              if (isRightAnswer) {
+                borderClass = 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 shadow-xs';
+                letterClass = 'bg-emerald-600 text-white';
+              } else if (isSelected && !isRightAnswer) {
+                borderClass = 'border-rose-500 bg-rose-50/60 dark:bg-rose-950/40 shadow-xs';
+                letterClass = 'bg-rose-600 text-white';
+              }
+            } else if (isSelected) {
+              borderClass = 'border-indigo-600 dark:border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/40 shadow-xs scale-[1.005]';
+              letterClass = 'bg-indigo-600 text-white';
+            }
 
             return (
               <div
                 key={optIdx}
-                onClick={() => handleSelectOption(optIdx)}
-                className={`flex items-start gap-4 p-4 rounded-2xl border-2 cursor-pointer transition-all ${
-                  isSelected
-                    ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/40 shadow-xs scale-[1.005]'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:bg-slate-50/50 dark:hover:bg-slate-800/40'
-                }`}
+                onClick={() => !isCurrentChecked && handleSelectOption(optIdx)}
+                className={`flex items-start justify-between gap-4 p-4 rounded-2xl border-2 transition-all ${
+                  isCurrentChecked ? 'cursor-default' : 'cursor-pointer'
+                } ${borderClass}`}
               >
-                <div
-                  className={`w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0 transition-colors ${
-                    isSelected
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  {optionLetters[optIdx]}
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div
+                    className={`w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0 transition-colors ${letterClass}`}
+                  >
+                    {optionLetters[optIdx]}
+                  </div>
+                  <div className="pt-0.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
+                    {opt}
+                  </div>
                 </div>
-                <div className="pt-0.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
-                  {opt}
-                </div>
+
+                {/* Instant Feedback indicator badge */}
+                {isCurrentChecked && instantFeedback && (
+                  <div className="flex-shrink-0 pt-0.5">
+                    {isRightAnswer ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Correct Answer</span>
+                      </span>
+                    ) : isSelected ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-950 px-2 py-0.5 rounded-md border border-rose-200 dark:border-rose-800">
+                        <X className="w-3.5 h-3.5" />
+                        <span>Your Choice</span>
+                      </span>
+                    ) : null}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
 
-        {/* Question Navigation Controls */}
-        <div className="pt-6 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        {/* Immediate Academic Feedback & Explanation Box */}
+        {isCurrentChecked && instantFeedback && (
+          <div className="p-4 sm:p-5 rounded-2xl bg-indigo-50/60 dark:bg-[#182234] border border-indigo-100 dark:border-slate-700 space-y-2 animate-fadeIn">
+            <div className="flex items-center justify-between">
+              <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <span>Academic Explanation & Grounding</span>
+              </div>
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                {currentQuestion.sourceReference}
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+              {currentQuestion.explanation}
+            </p>
+          </div>
+        )}
+
+        {/* Question Navigation & Action Controls */}
+        <div className="pt-6 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <Button
             variant="secondary"
             size="sm"
@@ -349,26 +585,40 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
             Previous
           </Button>
 
-          {currentIndex < total - 1 ? (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleNext}
-              rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
-            >
-              Next
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => setShowConfirmModal(true)}
-              rightIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
-              className="bg-emerald-600 hover:bg-emerald-700 border-emerald-500"
-            >
-              Complete Quiz
-            </Button>
-          )}
+          <div className="flex items-center gap-3">
+            {/* Check Answer Button (when instant feedback is enabled and not yet checked) */}
+            {instantFeedback && !isCurrentChecked && currentSelectedOption !== undefined && (
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={handleCheckAnswer}
+                leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+              >
+                Check Answer
+              </Button>
+            )}
+
+            {currentIndex < total - 1 ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleNext}
+                rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
+              >
+                Next
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setShowConfirmModal(true)}
+                rightIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                className="bg-emerald-600 hover:bg-emerald-700 border-emerald-500"
+              >
+                Complete Quiz
+              </Button>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -384,12 +634,16 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
                 Ready to submit your quiz?
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                We will calculate your score and identify specific topics to revise.
+                We will calculate your final accuracy score and map weak topics directly to your revision notes.
               </p>
             </div>
 
             {/* Answered / Marked Summary */}
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#182234] border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+              <div className="flex justify-between font-medium text-slate-700 dark:text-slate-300">
+                <span>Quiz Mode:</span>
+                <span className="font-bold uppercase tracking-wider">{learningMode.replace('_', ' ')}</span>
+              </div>
               <div className="flex justify-between font-medium text-slate-700 dark:text-slate-300">
                 <span>Total Questions:</span>
                 <span className="font-bold">{total}</span>
