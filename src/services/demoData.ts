@@ -499,7 +499,7 @@ export const INITIAL_RECENT_SESSIONS: StudySession[] = [
     results: {
       score: 9,
       totalQuestions: 10,
-      percentage: 92,
+      percentage: 90,
       timeSpentSeconds: 198,
       answers: {
         'dl-q1': 0,
@@ -514,11 +514,20 @@ export const INITIAL_RECENT_SESSIONS: StudySession[] = [
         'dl-q10': 1 // 1 missed question matches score 9/10
       },
       markedForReview: ['dl-q10'],
-      strongTopics: ['FSM Architectures', 'Excitation Tables', 'Timing & Clock Skew'],
-      weakTopics: [],
+      strongTopics: ['FSM Architectures', 'Excitation Tables'],
+      weakTopics: [
+        {
+          topic: 'Timing & Clock Skew',
+          missedCount: 1,
+          totalInTopic: 3,
+          diagnosis: 'Missed hold time degradation caused by positive clock skew on receiving registers.',
+          targetSectionId: 'dl-sec-1'
+        }
+      ],
       topicPerformance: [
         { topic: 'FSM Architectures', correct: 5, total: 5, percentage: 100, status: 'mastered' },
-        { topic: 'Timing & Clock Skew', correct: 4, total: 5, percentage: 80, status: 'mastered' }
+        { topic: 'Excitation Tables', correct: 2, total: 2, percentage: 100, status: 'mastered' },
+        { topic: 'Timing & Clock Skew', correct: 2, total: 3, percentage: 67, status: 'review_needed' }
       ],
       completedAt: 'Yesterday'
     }
@@ -584,7 +593,7 @@ export const INITIAL_RECENT_SESSIONS: StudySession[] = [
         id: 'os-q3',
         question: 'Given a TLB hit rate of 90%, TLB access time of 20ns, and main memory access time of 100ns, what is the Effective Memory Access Time (EMAT)?',
         options: [
-          '138 ns (0.90*(20+100) + 0.10*(20+200) = 108 + 22 = 130... calculated with page table memory lookup).',
+          '130 ns',
           '20 ns',
           '220 ns',
           '80 ns'
@@ -668,7 +677,7 @@ export const INITIAL_RECENT_SESSIONS: StudySession[] = [
     results: {
       score: 5,
       totalQuestions: 8,
-      percentage: 64,
+      percentage: 63,
       timeSpentSeconds: 165,
       answers: {
         'os-q1': 0,
@@ -685,15 +694,15 @@ export const INITIAL_RECENT_SESSIONS: StudySession[] = [
       weakTopics: [
         {
           topic: 'Page Replacement Algorithms & Belady’s Anomaly',
-          missedCount: 2,
-          totalInTopic: 3,
+          missedCount: 3,
+          totalInTopic: 4,
           diagnosis: 'Confused FIFO replacement traces with LRU stack properties.',
           targetSectionId: 'os-sec-1'
         }
       ],
       topicPerformance: [
         { topic: 'Paging Fundamentals', correct: 4, total: 4, percentage: 100, status: 'mastered' },
-        { topic: 'Page Replacement Algorithms', correct: 1, total: 4, percentage: 25, status: 'review_needed' }
+        { topic: 'Page Replacement Algorithms & Belady’s Anomaly', correct: 1, total: 4, percentage: 25, status: 'review_needed' }
       ],
       completedAt: '3 days ago'
     }

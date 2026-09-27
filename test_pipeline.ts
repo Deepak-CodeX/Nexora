@@ -32,9 +32,14 @@ async function runTests() {
   console.log('NEXORA CONTENT-AWARE PIPELINE VERIFICATION SUITE');
   console.log('====================================================\n');
 
-  let passedTests = 0;
-  let totalTests = 4;
+  // Isolate ambient API keys to ensure tests are deterministic and offline-runnable
+  const originalApiKey = process.env.VITE_GEMINI_API_KEY;
+  delete process.env.VITE_GEMINI_API_KEY;
 
+  let passedTests = 0;
+  let totalTests = 5;
+
+  try {
   // -------------------------------------------------------------
   // TEST A: DOCUMENT 1 (Physics: Classical Mechanics)
   // -------------------------------------------------------------
@@ -208,9 +213,107 @@ async function runTests() {
   console.log('✓ TEST D PASSED: Meaningful errors displayed, no fake quiz generated.\n');
   passedTests++;
 
+  // -------------------------------------------------------------
+  // TEST E: DETERMINISTIC GEMINI API INTEGRATION MOCK
+  // -------------------------------------------------------------
+  console.log('--- TEST E: Gemini API Header & Response Validation (Mocked) ---');
+  let capturedUrl = '';
+  let capturedHeaders: Record<string, string> = {};
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    capturedUrl = String(url);
+    capturedHeaders = (init?.headers as Record<string, string>) || {};
+
+    const mockApiResponse = {
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  notes: {
+                    subject: 'Mock Physics',
+                    title: 'Mock Mechanics Test',
+                    overview: 'Mock overview derived from prompt.',
+                    keyConcepts: [
+                      { id: 'c1', title: 'Momentum', summary: 'p = mv', sourceReference: 'Page 1' }
+                    ],
+                    definitions: [
+                      { term: 'Inertia', definition: 'Resistance to acceleration', importance: 'Critical', sourceReference: 'Page 1' }
+                    ],
+                    coreExplanations: [
+                      { id: 'sec-1', heading: 'Newton First Law', content: 'Inertia principle', sourceReference: 'Page 1' }
+                    ],
+                    examEssentials: [
+                      { tip: 'Remember units', trapToAvoid: 'Confusion with mass', frequentlyTested: true, sourceReference: 'Page 1' }
+                    ],
+                    quickRecap: ['Recap 1']
+                  },
+                  quiz: [
+                    {
+                      id: 'q1',
+                      question: 'What is momentum?',
+                      options: ['Mass times velocity', 'Force times time', 'Energy per second', 'Acceleration over mass'],
+                      correctAnswer: 0,
+                      explanation: 'p = mv',
+                      topic: 'Momentum',
+                      sourceReference: 'Page 1'
+                    }
+                  ]
+                })
+              }
+            ]
+          }
+        }
+      ]
+    };
+
+    return {
+      ok: true,
+      status: 200,
+      json: async () => mockApiResponse,
+      text: async () => JSON.stringify(mockApiResponse)
+    } as unknown as Response;
+  }) as typeof fetch;
+
+  try {
+    const testKey = 'test-mock-gemini-key-12345';
+    const mockSession = await generateStudySession({
+      title: 'Mock Physics',
+      extractedText: 'Inertia is defined as resistance to change in motion. Momentum is mass times velocity.',
+      fileName: 'Mock_Physics.txt',
+      fileSize: '1 KB',
+      pageCount: 1,
+      apiKey: testKey
+    });
+
+    if (capturedUrl.includes('?key=')) {
+      throw new Error('Test E Failed: API key was exposed in URL query string!');
+    }
+    if (capturedHeaders['x-goog-api-key'] !== testKey) {
+      throw new Error('Test E Failed: x-goog-api-key header was not set correctly!');
+    }
+    if (mockSession.quiz.length !== 1 || mockSession.quiz[0].question !== 'What is momentum?') {
+      throw new Error('Test E Failed: AI response was not parsed correctly!');
+    }
+    console.log('✓ Gemini API request headers verified: API key passed via "x-goog-api-key"');
+    console.log('✓ Gemini API URL verified: Zero keys exposed in URL query string');
+    console.log('✓ Mock AI response parsed and normalized into StudySession successfully');
+    console.log('✓ TEST E PASSED: Live API path verified deterministically without external network dependency.\n');
+    passedTests++;
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
   console.log('====================================================');
   console.log(`ALL TESTS PASSED: ${passedTests}/${totalTests}`);
   console.log('====================================================');
+  } finally {
+    if (originalApiKey !== undefined) {
+      process.env.VITE_GEMINI_API_KEY = originalApiKey;
+    }
+  }
 }
 
 runTests().catch((err) => {

@@ -144,20 +144,23 @@ Ensure "correctAnswer" is an integer index (0, 1, 2, or 3) corresponding to the 
 
   onProgress?.('Generating grounded practice quiz & revision notes with AI...', 80);
 
-  // Attempt models with fallbacks: gemini-1.5-flash -> gemini-2.0-flash -> gemini-1.5-pro
-  const models = ['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-1.5-pro'];
+  // Attempt models with fallbacks: gemini-2.0-flash -> gemini-1.5-flash -> gemini-2.0-flash-lite
+  const models = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.0-flash-lite'];
   let lastError: Error | null = null;
 
   for (const model of models) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey.trim()}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 45000);
 
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey.trim()
+        },
         signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],

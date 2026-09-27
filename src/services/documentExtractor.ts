@@ -109,27 +109,35 @@ async function extractTextFromPdf(
   }
 
   // Second attempt: Native PDF stream & text chunk extractor
-  const pdfStreamText = await extractPdfTextStream(file);
-  if (pdfStreamText && pdfStreamText.trim().length > 40) {
-    return {
-      title,
-      extractedText: pdfStreamText.trim(),
-      pageCount: Math.max(1, Math.ceil(pdfStreamText.length / 2000)),
-      fileName,
-      fileSize
-    };
+  try {
+    const pdfStreamText = await extractPdfTextStream(file);
+    if (pdfStreamText && pdfStreamText.trim().length > 40) {
+      return {
+        title,
+        extractedText: pdfStreamText.trim(),
+        pageCount: Math.max(1, Math.ceil(pdfStreamText.length / 2000)),
+        fileName,
+        fileSize
+      };
+    }
+  } catch (err) {
+    console.warn('[Native PDF stream fallback]:', err);
   }
 
   // Third attempt: extract printable ascii stream
-  const asciiStreamText = await extractReadableStream(file);
-  if (asciiStreamText && asciiStreamText.trim().length > 40) {
-    return {
-      title,
-      extractedText: asciiStreamText.trim(),
-      pageCount: Math.max(1, Math.ceil(asciiStreamText.length / 2000)),
-      fileName,
-      fileSize
-    };
+  try {
+    const asciiStreamText = await extractReadableStream(file);
+    if (asciiStreamText && asciiStreamText.trim().length > 40) {
+      return {
+        title,
+        extractedText: asciiStreamText.trim(),
+        pageCount: Math.max(1, Math.ceil(asciiStreamText.length / 2000)),
+        fileName,
+        fileSize
+      };
+    }
+  } catch (err) {
+    console.warn('[Readable stream fallback]:', err);
   }
 
   throw new Error(`Unable to extract meaningful text from PDF file "${fileName}". Please ensure it contains selectable text.`);

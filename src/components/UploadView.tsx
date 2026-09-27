@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { UploadCloud, FileText, CheckCircle, AlertCircle, Trash2, ArrowRight, Zap, Sparkles, Shield } from 'lucide-react';
 import { formatFileSize } from '../services/documentExtractor';
 
@@ -17,23 +17,29 @@ export const UploadView: React.FC<UploadViewProps> = ({
 }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
-  const [customError, setCustomError] = useState<string | null>(null);
+  const [displayedError, setDisplayedError] = useState<string | null>(initialError || null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const error = customError ?? initialError ?? null;
-  const setError = (err: string | null) => setCustomError(err);
+  // Synchronize with incoming initialError changes from props
+  useEffect(() => {
+    setDisplayedError(initialError || null);
+  }, [initialError]);
+
+  const clearErrors = () => {
+    setDisplayedError(null);
+  };
 
   const allowedExtensions = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'txt', 'md'];
 
   const validateAndSetFile = (file: File) => {
-    setError(null);
+    clearErrors();
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
     if (!allowedExtensions.includes(ext)) {
-      setError('Please upload a PDF, DOCX, PPTX, or TXT lecture file.');
+      setDisplayedError('Please upload a PDF, DOCX, PPTX, or TXT lecture file.');
       return;
     }
     if (file.size > 25 * 1024 * 1024) {
-      setError('File size exceeds 25 MB limit. Please upload a smaller lecture document.');
+      setDisplayedError('File size exceeds 25 MB limit. Please upload a smaller lecture document.');
       return;
     }
     setSelectedFile(file);
@@ -67,7 +73,7 @@ export const UploadView: React.FC<UploadViewProps> = ({
 
   const handleRemove = () => {
     setSelectedFile(null);
-    setError(null);
+    clearErrors();
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -75,9 +81,10 @@ export const UploadView: React.FC<UploadViewProps> = ({
 
   const handleSubmit = () => {
     if (!selectedFile) {
-      setError('Please select or drop a lecture file to proceed.');
+      setDisplayedError('Please select or drop a lecture file to proceed.');
       return;
     }
+    clearErrors();
     onProcessFile(selectedFile);
   };
 
@@ -191,13 +198,13 @@ export const UploadView: React.FC<UploadViewProps> = ({
         )}
 
         {/* Error message */}
-        {error && (
+        {displayedError && (
           <div className="mt-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-fadeIn">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600" />
-              <span>{error}</span>
+              <span>{displayedError}</span>
             </div>
-            {error.toLowerCase().includes('api key') && onOpenApiKeyModal && (
+            {displayedError.toLowerCase().includes('api key') && onOpenApiKeyModal && (
               <button
                 type="button"
                 onClick={onOpenApiKeyModal}
