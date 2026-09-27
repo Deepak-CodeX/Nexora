@@ -13,11 +13,11 @@ export const ProcessingView: React.FC<ProcessingViewProps> = ({
   fileName
 }) => {
   const steps = [
-    { label: 'Reading lecture material & page layouts', threshold: 15, icon: FileText },
-    { label: 'Extracting key concepts, formulas & definitions', threshold: 35, icon: Brain },
-    { label: 'Structuring exam-oriented revision notes', threshold: 65, icon: BookOpen },
-    { label: 'Formulating grounded practice quiz questions', threshold: 85, icon: HelpCircle },
-    { label: 'Building interactive study session & weak-topic mapping', threshold: 95, icon: ListChecks }
+    { label: 'Uploading & reading document content', threshold: 20, icon: FileText },
+    { label: 'Extracting content & validating text grounding', threshold: 45, icon: Brain },
+    { label: 'Analyzing document semantics with AI', threshold: 70, icon: BookOpen },
+    { label: 'Generating grounded quiz & revision sheet', threshold: 90, icon: HelpCircle },
+    { label: 'Study session ready & learning objectives mapped', threshold: 99, icon: ListChecks }
   ];
 
   return (

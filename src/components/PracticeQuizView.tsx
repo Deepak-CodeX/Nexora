@@ -124,7 +124,7 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
           diagnosis:
             stats.missedDiagnoses[0] ||
             `Missed ${missed} question${missed > 1 ? 's' : ''} in this section.`,
-          targetSectionId: 'sec-foundational-theory'
+          targetSectionId: 'sec-key-concepts'
         });
       }
     });

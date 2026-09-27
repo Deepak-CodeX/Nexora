@@ -57,7 +57,7 @@ export const RevisionNotesView: React.FC<RevisionNotesViewProps> = ({
             Review your condensed notes, then test your retention.
           </h2>
           <p className="text-xs text-slate-300">
-            These notes were synthesized from your lecture slides. Once reviewed, test yourself with 7 grounded questions.
+            These notes were synthesized directly from your lecture material. Once reviewed, test yourself with grounded practice questions.
           </p>
         </div>
 
