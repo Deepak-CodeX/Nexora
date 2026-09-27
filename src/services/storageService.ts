@@ -6,13 +6,13 @@ const STORAGE_KEY = 'nexora_study_sessions_v1';
 export function loadSessions(): StudySession[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      // Seed with initial realistic sessions
+    if (raw === null) {
+      // First-time visit: seed with initial realistic sessions
       saveSessions(INITIAL_RECENT_SESSIONS);
       return INITIAL_RECENT_SESSIONS;
     }
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
+    if (Array.isArray(parsed)) {
       return parsed;
     }
     return INITIAL_RECENT_SESSIONS;

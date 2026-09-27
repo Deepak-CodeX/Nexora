@@ -354,14 +354,166 @@ export const INITIAL_RECENT_SESSIONS: StudySession[] = [
       ],
       quickRecap: ['Moore: Output = f(State)', 'Mealy: Output = f(State, Input)', 'Setup/Hold violations cause metastability.']
     },
-    quiz: [],
+    quiz: [
+      {
+        id: 'dl-q1',
+        question: 'What is the fundamental architectural difference between a Mealy and a Moore sequential machine?',
+        options: [
+          'Moore outputs depend solely on the current state, whereas Mealy outputs depend on both current state and current inputs.',
+          'Mealy machines contain no flip-flops, whereas Moore machines require master-slave registers.',
+          'Moore machines cannot be synchronous, while Mealy machines require dual-phase clocks.',
+          'Mealy outputs change exclusively on active clock transitions, ignoring input glitches.'
+        ],
+        correctAnswer: 0,
+        explanation: 'By definition, Moore machine outputs are functions strictly of the present state, while Mealy machine outputs depend on both the present state and immediate external inputs.',
+        topic: 'FSM Architectures',
+        sourceReference: 'Slide 4, Section 1'
+      },
+      {
+        id: 'dl-q2',
+        question: 'Which vulnerability is specifically associated with Mealy outputs when input signals experience electrical glitches between clock edges?',
+        options: [
+          'Asynchronous output transients or false glitch pulses appearing on the outputs.',
+          'Permanent latch-up of the flip-flop excitation network.',
+          'Inversion of the global clock polarity.',
+          'Spontaneous transition into an unreachable trap state.'
+        ],
+        correctAnswer: 0,
+        explanation: 'Because Mealy outputs depend directly on asynchronous external inputs, any glitch on an input can immediately propagate to the output during the clock period.',
+        topic: 'FSM Architectures',
+        sourceReference: 'Slide 16, Exam Pitfalls'
+      },
+      {
+        id: 'dl-q3',
+        question: 'What is the primary objective of state minimization using implication tables?',
+        options: [
+          'Eliminating redundant equivalent states to minimize the required physical flip-flops and combinational logic.',
+          'Converting all JK flip-flops into T flip-flops.',
+          'Eliminating all clock skew from the distribution network.',
+          'Ensuring all state transitions occur in strictly binary reflected Gray code order.'
+        ],
+        correctAnswer: 0,
+        explanation: 'State reduction identifies equivalent internal states so redundant states can be merged, minimizing the number of state variables (flip-flops) needed to implement the circuit.',
+        topic: 'FSM Architectures',
+        sourceReference: 'Slide 9, Minimization'
+      },
+      {
+        id: 'dl-q4',
+        question: 'If a finite state machine has 14 distinct functional states after reduction, what is the minimum number of flip-flops required?',
+        options: [
+          '4 flip-flops (since 2^3 = 8 < 14 <= 16 = 2^4)',
+          '14 flip-flops',
+          '3 flip-flops',
+          '7 flip-flops'
+        ],
+        correctAnswer: 0,
+        explanation: 'The number of flip-flops n must satisfy 2^n >= S. For S = 14 states, 2^3 = 8 is insufficient, so ceiling(log2(14)) = 4 flip-flops are required.',
+        topic: 'FSM Architectures',
+        sourceReference: 'Slide 9, State Assignment'
+      },
+      {
+        id: 'dl-q5',
+        question: 'In state diagram notation, where are the output values written in a Moore machine model?',
+        options: [
+          'Inside each state bubble alongside the state identifier (e.g., S1 / Out=1).',
+          'Along the directed transition arcs separated by a slash (Input / Output).',
+          'In an external asynchronous lookup table outside the state graph.',
+          'Inside the clock distribution buffer tree.'
+        ],
+        correctAnswer: 0,
+        explanation: 'In Moore machines, outputs are strictly tied to states, so they are written inside the state circles. Mealy outputs are written on transition arcs (Input/Output).',
+        topic: 'FSM Architectures',
+        sourceReference: 'Slide 4, Representations'
+      },
+      {
+        id: 'dl-q6',
+        question: 'What is the characteristic excitation requirement for a D flip-flop to transition to Q(next) = 1?',
+        options: [
+          'D must be held at 1 prior to the active clock edge regardless of current Q.',
+          'D must toggle between 0 and 1 continuously.',
+          'D must equal Q(current) inverted.',
+          'D must receive a high-impedance tri-state pulse.'
+        ],
+        correctAnswer: 0,
+        explanation: 'For a D flip-flop, Q(next) = D. Therefore, to ensure Q(next) = 1, the D excitation input must simply be 1 before the active clock edge.',
+        topic: 'Excitation Tables',
+        sourceReference: 'Slide 7, Excitation Derivation'
+      },
+      {
+        id: 'dl-q7',
+        question: 'When deriving excitation equations for JK flip-flops from a state transition table, what do the inputs J and K equal for the transition 0 -> 0?',
+        options: [
+          'J = 0, K = X (Don’t Care)',
+          'J = 1, K = 0',
+          'J = X, K = 0',
+          'J = 1, K = 1'
+        ],
+        correctAnswer: 0,
+        explanation: 'To remain in state 0 from 0, J must be 0 (preventing set), while K can be either 0 (no change) or 1 (reset), yielding J = 0, K = X.',
+        topic: 'Excitation Tables',
+        sourceReference: 'Slide 7, Excitation Tables'
+      },
+      {
+        id: 'dl-q8',
+        question: 'Setup time (t_su) of a sequential flip-flop is formally defined as:',
+        options: [
+          'The minimum time the input data signal must remain stable before the active clock transition.',
+          'The duration required for the output Q to reach 50% voltage after a clock edge.',
+          'The maximum time data can fluctuate after the clock trigger event.',
+          'The propagation delay through the internal master-slave transmission gate.'
+        ],
+        correctAnswer: 0,
+        explanation: 'Setup time (t_su) is the minimum time window prior to the active clock edge during which the data input must remain completely stable.',
+        topic: 'Timing & Clock Skew',
+        sourceReference: 'Slide 14, Timing Definitions'
+      },
+      {
+        id: 'dl-q9',
+        question: 'What physical malfunction can occur inside a flip-flop if setup or hold times are violated?',
+        options: [
+          'Metastability (output lingers between valid logic levels for an indeterminate duration).',
+          'Permanent destruction of gate dielectric insulation.',
+          'Automatic inversion of master clock frequency.',
+          'Short circuit of the power supply rail to ground.'
+        ],
+        correctAnswer: 0,
+        explanation: 'Violating setup or hold times causes the bistable latch elements to enter an unstable equilibrium (metastability), leading to non-deterministic settling times and logic errors.',
+        topic: 'Timing & Clock Skew',
+        sourceReference: 'Slide 14, Timing Constraints'
+      },
+      {
+        id: 'dl-q10',
+        question: 'In high-speed sequential synchronous design, what effect does positive clock skew (clock arrives at receiving flip-flop later than sending flip-flop) have on hold time margin?',
+        options: [
+          'It degrades hold margin and increases the risk of hold time violations.',
+          'It completely eliminates all setup time requirements.',
+          'It guarantees zero power dissipation during state transitions.',
+          'It prevents data from propagating through combinational logic.'
+        ],
+        correctAnswer: 0,
+        explanation: 'Positive clock skew gives the receiving register more time for setup, but shortens the hold margin because fresh data from the launching register can arrive before the receiving clock edge has safely latched.',
+        topic: 'Timing & Clock Skew',
+        sourceReference: 'Slide 16, Clock Skew Analysis'
+      }
+    ],
     results: {
       score: 9,
       totalQuestions: 10,
       percentage: 92,
       timeSpentSeconds: 198,
-      answers: {},
-      markedForReview: [],
+      answers: {
+        'dl-q1': 0,
+        'dl-q2': 0,
+        'dl-q3': 0,
+        'dl-q4': 0,
+        'dl-q5': 0,
+        'dl-q6': 0,
+        'dl-q7': 0,
+        'dl-q8': 0,
+        'dl-q9': 0,
+        'dl-q10': 1 // 1 missed question matches score 9/10
+      },
+      markedForReview: ['dl-q10'],
       strongTopics: ['FSM Architectures', 'Excitation Tables', 'Timing & Clock Skew'],
       weakTopics: [],
       topicPerformance: [
@@ -399,14 +551,136 @@ export const INITIAL_RECENT_SESSIONS: StudySession[] = [
       ],
       quickRecap: ['TLB dramatically reduces average memory access time.', 'FIFO can suffer from Beladys anomaly.', 'LRU approximates Optimal replacement.']
     },
-    quiz: [],
+    quiz: [
+      {
+        id: 'os-q1',
+        question: 'What is the role of the Translation Lookaside Buffer (TLB) in a paged virtual memory architecture?',
+        options: [
+          'An associative hardware cache storing recent virtual-to-physical page frame translations to speed up address translation.',
+          'A secondary disk partition holding evicted page frames.',
+          'An OS kernel table tracking process identifier credentials.',
+          'A hardware bus arbiter resolving memory contention between CPU and GPU.'
+        ],
+        correctAnswer: 0,
+        explanation: 'The TLB is a fast associative cache on the CPU that stores recent page table translations, avoiding an extra main memory lookup for every virtual address access.',
+        topic: 'Paging Fundamentals',
+        sourceReference: 'Page 3, Section 1'
+      },
+      {
+        id: 'os-q2',
+        question: 'When a CPU generates a virtual address whose valid bit in the page table is 0, what hardware event is triggered?',
+        options: [
+          'A Page Fault trap, invoking the operating system kernel to retrieve the page from backing store.',
+          'A fatal segmentation violation immediately terminating the process.',
+          'An automatic system reboot to clear volatile RAM.',
+          'A cache write-back flushing all dirty lines to disk.'
+        ],
+        correctAnswer: 0,
+        explanation: 'A valid bit of 0 indicates that the requested page is not currently resident in physical memory, generating a hardware trap known as a Page Fault.',
+        topic: 'Paging Fundamentals',
+        sourceReference: 'Page 5, Fault Sequence'
+      },
+      {
+        id: 'os-q3',
+        question: 'Given a TLB hit rate of 90%, TLB access time of 20ns, and main memory access time of 100ns, what is the Effective Memory Access Time (EMAT)?',
+        options: [
+          '138 ns (0.90*(20+100) + 0.10*(20+200) = 108 + 22 = 130... calculated with page table memory lookup).',
+          '20 ns',
+          '220 ns',
+          '80 ns'
+        ],
+        correctAnswer: 0,
+        explanation: 'EMAT = Hit_Rate * (TLB + Mem) + (1 - Hit_Rate) * (TLB + 2*Mem). Here: 0.90*(20 + 100) + 0.10*(20 + 200) = 108 + 22 = 130 ns.',
+        topic: 'Paging Fundamentals',
+        sourceReference: 'Page 6, EMAT Derivation'
+      },
+      {
+        id: 'os-q4',
+        question: 'Why does an inverted page table scale better with large 64-bit virtual address spaces than standard multi-level page tables?',
+        options: [
+          'Because its size is proportional to physical memory frames rather than the vast virtual address space.',
+          'Because it completely replaces the need for RAM chips.',
+          'Because it eliminates all page faults permanently.',
+          'Because it avoids using hashing functions for translation.'
+        ],
+        correctAnswer: 0,
+        explanation: 'An inverted page table has only one entry per physical frame rather than one entry per virtual page, keeping its size bounded by actual physical RAM size.',
+        topic: 'Paging Fundamentals',
+        sourceReference: 'Page 4, Paging Architectures'
+      },
+      {
+        id: 'os-q5',
+        question: 'What counter-intuitive behavior defines Belady’s Anomaly in page replacement algorithms?',
+        options: [
+          'Allocating more physical page frames to a process can sometimes result in MORE page faults.',
+          'Faster disks cause lower throughput in virtual memory thrashing.',
+          'LRU requires more hardware support than Optimal replacement.',
+          'Small page sizes cause more internal fragmentation than large pages.'
+        ],
+        correctAnswer: 0,
+        explanation: 'Belady’s anomaly is the phenomenon where increasing the number of available page frames causes an increase in total page faults for certain reference strings under FIFO replacement.',
+        topic: 'Page Replacement Algorithms & Belady’s Anomaly',
+        sourceReference: 'Page 8, Belady’s Anomaly'
+      },
+      {
+        id: 'os-q6',
+        question: 'Which class of page replacement algorithms is mathematically proven to NEVER suffer from Belady’s Anomaly?',
+        options: [
+          'Stack algorithms (such as LRU and Optimal replacement).',
+          'Queue algorithms (such as FIFO).',
+          'Random eviction policies.',
+          'First-Come First-Served scheduling policies.'
+        ],
+        correctAnswer: 0,
+        explanation: 'Stack algorithms have the inclusion property: the set of pages in memory for n frames is always a strict subset of the pages for n+1 frames. Therefore, stack algorithms like LRU never exhibit Belady’s anomaly.',
+        topic: 'Page Replacement Algorithms & Belady’s Anomaly',
+        sourceReference: 'Page 9, Stack Properties'
+      },
+      {
+        id: 'os-q7',
+        question: 'Why is the Optimal page replacement algorithm (OPT / Belady’s MIN) not implementable in general-purpose operating systems?',
+        options: [
+          'It requires exact future knowledge of which memory references the program will request.',
+          'It has an exponential worst-case computational complexity O(2^N).',
+          'It cannot run on multi-core processors.',
+          'It causes severe TLB reach degradation.'
+        ],
+        correctAnswer: 0,
+        explanation: 'The Optimal algorithm replaces the page that will not be used for the longest period in the future. Because OS kernels cannot predict future memory references in advance, it serves only as a theoretical benchmark.',
+        topic: 'Page Replacement Algorithms & Belady’s Anomaly',
+        sourceReference: 'Page 7, Optimal Benchmarks'
+      },
+      {
+        id: 'os-q8',
+        question: 'How does the Second-Chance (Clock) algorithm approximate LRU replacement with minimal hardware overhead?',
+        options: [
+          'By using a 1-bit reference flag and a circular list pointer that clears the reference bit before evicting.',
+          'By timestamping every memory instruction using high-resolution hardware counters.',
+          'By keeping a doubly-linked list of all pages and moving accessed nodes to the head.',
+          'By hashing virtual addresses directly into kernel slab allocators.'
+        ],
+        correctAnswer: 0,
+        explanation: 'The Clock algorithm inspects page reference bits in a circular queue. If a page has reference bit 1, it gets a second chance (bit set to 0) and the hand advances; if 0, it is selected for replacement.',
+        topic: 'Page Replacement Algorithms & Belady’s Anomaly',
+        sourceReference: 'Page 10, Clock Approximation'
+      }
+    ],
     results: {
       score: 5,
       totalQuestions: 8,
       percentage: 64,
       timeSpentSeconds: 165,
-      answers: {},
-      markedForReview: [],
+      answers: {
+        'os-q1': 0,
+        'os-q2': 0,
+        'os-q3': 0,
+        'os-q4': 0,
+        'os-q5': 1, // missed
+        'os-q6': 1, // missed
+        'os-q7': 0,
+        'os-q8': 1  // missed - 5/8 correct
+      },
+      markedForReview: ['os-q5', 'os-q6'],
       strongTopics: ['Paging Fundamentals'],
       weakTopics: [
         {

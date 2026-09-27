@@ -6,6 +6,7 @@ import { UploadView } from './components/UploadView';
 import { ProcessingView } from './components/ProcessingView';
 import { StudySessionView } from './components/StudySessionView';
 import { ApiKeyModal } from './components/ApiKeyModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import {
   loadSessions,
   saveSession,
@@ -166,41 +167,43 @@ export function App() {
 
       {/* Main View Area */}
       <main className="flex-1">
-        {currentView === 'dashboard' && (
-          <DashboardView
-            sessions={sessions}
-            onNewSession={handleNewSession}
-            onOpenSession={handleOpenSession}
-            onDeleteSession={handleDeleteSession}
-            onStartDemo={handleStartDemo}
-          />
-        )}
+        <ErrorBoundary onReset={handleNavigateDashboard}>
+          {currentView === 'dashboard' && (
+            <DashboardView
+              sessions={sessions}
+              onNewSession={handleNewSession}
+              onOpenSession={handleOpenSession}
+              onDeleteSession={handleDeleteSession}
+              onStartDemo={handleStartDemo}
+            />
+          )}
 
-        {currentView === 'upload' && (
-          <UploadView
-            onProcessFile={handleProcessFile}
-            onStartDemo={handleStartDemo}
-            initialError={uploadError}
-            onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
-          />
-        )}
+          {currentView === 'upload' && (
+            <UploadView
+              onProcessFile={handleProcessFile}
+              onStartDemo={handleStartDemo}
+              initialError={uploadError}
+              onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+            />
+          )}
 
-        {currentView === 'processing' && (
-          <ProcessingView
-            currentStepMessage={processingStep}
-            progressPercent={processingProgress}
-            fileName={processingFileName}
-          />
-        )}
+          {currentView === 'processing' && (
+            <ProcessingView
+              currentStepMessage={processingStep}
+              progressPercent={processingProgress}
+              fileName={processingFileName}
+            />
+          )}
 
-        {currentView === 'workspace' && currentSession && (
-          <StudySessionView
-            key={currentSession.id}
-            session={currentSession}
-            initialTab={initialWorkspaceTab}
-            onUpdateQuizResults={handleUpdateQuizResults}
-          />
-        )}
+          {currentView === 'workspace' && currentSession && (
+            <StudySessionView
+              key={currentSession.id}
+              session={currentSession}
+              initialTab={initialWorkspaceTab}
+              onUpdateQuizResults={handleUpdateQuizResults}
+            />
+          )}
+        </ErrorBoundary>
       </main>
 
       {/* Optional API Key Configuration Modal */}

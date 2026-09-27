@@ -40,10 +40,37 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
     return () => clearInterval(timer);
   }, [startTime]);
 
-  const currentQuestion = quiz[currentIndex];
+  if (!quiz || quiz.length === 0) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-16 text-center space-y-6 animate-fadeIn">
+        <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+          <HelpCircle className="w-8 h-8" />
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-xl font-bold text-slate-900">
+            No Quiz Questions Available
+          </h2>
+          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            This study session does not currently contain practice quiz questions. You can review the revision notes or test with another session.
+          </p>
+        </div>
+        <div>
+          <button
+            onClick={onBackToNotes}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm transition-all"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Return to Revision Notes</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const currentQuestion = quiz[currentIndex] || quiz[0];
   const total = quiz.length;
   const answeredCount = Object.keys(selectedAnswers).length;
-  const isCurrentMarked = markedForReview.includes(currentQuestion.id);
+  const isCurrentMarked = currentQuestion ? markedForReview.includes(currentQuestion.id) : false;
 
   const handleSelectOption = (optionIndex: number) => {
     setSelectedAnswers((prev) => ({
