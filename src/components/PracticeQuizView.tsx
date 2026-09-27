@@ -11,6 +11,9 @@ import {
   Clock
 } from 'lucide-react';
 import type { QuizQuestion, QuizResult, WeakTopicAnalysis, TopicScore } from '../types';
+import { Button } from './ui/Button';
+import { Card } from './ui/Card';
+import { Badge } from './ui/Badge';
 
 interface PracticeQuizViewProps {
   quiz: QuizQuestion[];
@@ -43,25 +46,26 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
   if (!quiz || quiz.length === 0) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-16 text-center space-y-6 animate-fadeIn">
-        <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+        <div className="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto border border-indigo-100 dark:border-indigo-900/60">
           <HelpCircle className="w-8 h-8" />
         </div>
         <div className="space-y-2">
-          <h2 className="text-xl font-bold text-slate-900">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
             No Quiz Questions Available
           </h2>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
             This study session does not currently contain practice quiz questions. You can review the revision notes or test with another session.
           </p>
         </div>
         <div>
-          <button
+          <Button
+            variant="primary"
+            size="sm"
             onClick={onBackToNotes}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm transition-all"
+            leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Return to Revision Notes</span>
-          </button>
+            Return to Revision Notes
+          </Button>
         </div>
       </div>
     );
@@ -181,44 +185,45 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6 animate-fadeIn">
       {/* Quiz Navigation Header */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
+      <Card padding="md" className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             onClick={onBackToNotes}
-            className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors"
+            className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
             title="Return to Revision Notes"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+            <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
               Practice Quiz
             </span>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate max-w-sm">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate max-w-sm">
               {lectureTitle}
             </h2>
           </div>
         </div>
 
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono font-semibold text-slate-700">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono font-semibold text-slate-700 dark:text-slate-300">
             <Clock className="w-3.5 h-3.5 text-slate-500" />
             <span>{formatTimer(elapsedSeconds)}</span>
           </div>
 
-          <button
+          <Button
+            variant="primary"
+            size="sm"
             onClick={() => setShowConfirmModal(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+            leftIcon={<Send className="w-3.5 h-3.5" />}
           >
-            <Send className="w-3.5 h-3.5" />
-            <span>Submit Quiz</span>
-          </button>
+            Submit Quiz
+          </Button>
         </div>
-      </div>
+      </Card>
 
       {/* Progress & Question Index Pills */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-        <div className="flex items-center justify-between text-xs text-slate-600 font-semibold">
+      <Card padding="sm" className="space-y-3">
+        <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 font-semibold px-1">
           <span>
             Question {currentIndex + 1} of {total}
           </span>
@@ -228,7 +233,7 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
         </div>
 
         {/* Progress Bar */}
-        <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+        <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
           <div
             className="h-full bg-indigo-600 rounded-full transition-all duration-300"
             style={{ width: `${((currentIndex + 1) / total) * 100}%` }}
@@ -248,31 +253,31 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
                 onClick={() => setCurrentIndex(idx)}
                 className={`relative w-8 h-8 rounded-lg text-xs font-bold transition-all ${
                   isCurrent
-                    ? 'ring-2 ring-indigo-600 ring-offset-1 bg-indigo-600 text-white'
+                    ? 'ring-2 ring-indigo-500 ring-offset-1 bg-indigo-600 text-white'
                     : isAnswered
-                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 {idx + 1}
                 {isMarked && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white" />
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
                 )}
               </button>
             );
           })}
         </div>
-      </div>
+      </Card>
 
       {/* Active Question Card */}
-      <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
+      <Card padding="lg" className="space-y-6">
         {/* Question Header & Meta */}
-        <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
+        <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
+            <Badge variant="neutral" size="sm">
               {currentQuestion.topic}
-            </span>
-            <span className="text-[11px] font-mono text-slate-400">
+            </Badge>
+            <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
               {currentQuestion.sourceReference}
             </span>
           </div>
@@ -282,21 +287,21 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
             onClick={handleToggleMark}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
               isCurrentMarked
-                ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400'
             }`}
           >
-            <Flag className={`w-3.5 h-3.5 ${isCurrentMarked ? 'fill-amber-600 text-amber-600' : ''}`} />
+            <Flag className={`w-3.5 h-3.5 ${isCurrentMarked ? 'fill-amber-600 text-amber-600 dark:fill-amber-400 dark:text-amber-400' : ''}`} />
             <span>{isCurrentMarked ? 'Marked' : 'Mark for Review'}</span>
           </button>
         </div>
 
         {/* Question Text */}
         <div className="space-y-2">
-          <h3 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
+          <h3 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 leading-snug">
             {currentQuestion.question}
           </h3>
-          <p className="text-xs text-slate-400">Select the single best answer below:</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">Select the single best answer below:</p>
         </div>
 
         {/* Options List */}
@@ -311,20 +316,20 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
                 onClick={() => handleSelectOption(optIdx)}
                 className={`flex items-start gap-4 p-4 rounded-2xl border-2 cursor-pointer transition-all ${
                   isSelected
-                    ? 'border-indigo-600 bg-indigo-50/50 shadow-xs scale-[1.005]'
-                    : 'border-slate-200 hover:border-indigo-200 hover:bg-slate-50/50'
+                    ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/40 shadow-xs scale-[1.005]'
+                    : 'border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:bg-slate-50/50 dark:hover:bg-slate-800/40'
                 }`}
               >
                 <div
                   className={`w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0 transition-colors ${
                     isSelected
                       ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 text-slate-600'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                   }`}
                 >
                   {optionLetters[optIdx]}
                 </div>
-                <div className="pt-0.5 text-xs sm:text-sm text-slate-800 font-medium leading-relaxed">
+                <div className="pt-0.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
                   {opt}
                 </div>
               </div>
@@ -333,74 +338,74 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
         </div>
 
         {/* Question Navigation Controls */}
-        <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
-          <button
+        <div className="pt-6 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={handlePrev}
             disabled={currentIndex === 0}
-            className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
-              currentIndex === 0
-                ? 'opacity-40 cursor-not-allowed text-slate-400 bg-slate-100'
-                : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
-            }`}
+            leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Previous</span>
-          </button>
+            Previous
+          </Button>
 
           {currentIndex < total - 1 ? (
-            <button
+            <Button
+              variant="primary"
+              size="sm"
               onClick={handleNext}
-              className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-all"
+              rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
             >
-              <span>Next</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+              Next
+            </Button>
           ) : (
-            <button
+            <Button
+              variant="primary"
+              size="sm"
               onClick={() => setShowConfirmModal(true)}
-              className="flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all"
+              rightIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
+              className="bg-emerald-600 hover:bg-emerald-700 border-emerald-500"
             >
-              <span>Complete Quiz</span>
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            </button>
+              Complete Quiz
+            </Button>
           )}
         </div>
-      </div>
+      </Card>
 
       {/* Submission Confirmation Modal */}
       {showConfirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-          <div className="relative w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-5">
+          <div className="relative w-full max-w-md bg-white dark:bg-[#111827] rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-5">
             <div className="text-center space-y-2">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto border border-indigo-100 dark:border-indigo-900/60">
                 <HelpCircle className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 Ready to submit your quiz?
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 We will calculate your score and identify specific topics to revise.
               </p>
             </div>
 
             {/* Answered / Marked Summary */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-2">
-              <div className="flex justify-between font-medium text-slate-700">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#182234] border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+              <div className="flex justify-between font-medium text-slate-700 dark:text-slate-300">
                 <span>Total Questions:</span>
                 <span className="font-bold">{total}</span>
               </div>
-              <div className="flex justify-between font-medium text-slate-700">
+              <div className="flex justify-between font-medium text-slate-700 dark:text-slate-300">
                 <span>Answered Questions:</span>
-                <span className="font-bold text-indigo-600">{answeredCount}</span>
+                <span className="font-bold text-indigo-600 dark:text-indigo-400">{answeredCount}</span>
               </div>
               {total - answeredCount > 0 && (
-                <div className="flex items-center gap-1.5 text-rose-600 font-semibold pt-1">
+                <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-semibold pt-1">
                   <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                   <span>{total - answeredCount} question(s) left unanswered!</span>
                 </div>
               )}
               {markedForReview.length > 0 && (
-                <div className="flex items-center gap-1.5 text-amber-700 font-medium">
+                <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400 font-medium">
                   <Flag className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
                   <span>{markedForReview.length} question(s) marked for review.</span>
                 </div>
@@ -409,21 +414,25 @@ export const PracticeQuizView: React.FC<PracticeQuizViewProps> = ({
 
             {/* Modal Actions */}
             <div className="flex items-center gap-3">
-              <button
+              <Button
+                variant="ghost"
+                size="md"
                 onClick={() => setShowConfirmModal(false)}
-                className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
+                className="flex-1"
               >
                 Keep Reviewing
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
                 onClick={() => {
                   setShowConfirmModal(false);
                   handleFinalSubmit();
                 }}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-all"
+                className="flex-1"
               >
                 Submit Now
-              </button>
+              </Button>
             </div>
           </div>
         </div>

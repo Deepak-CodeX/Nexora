@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   BookOpen,
   HelpCircle,
@@ -19,37 +19,55 @@ import { SourceInspectorModal } from './SourceInspectorModal';
 interface StudySessionViewProps {
   session: StudySession;
   initialTab?: WorkspaceTab;
+  currentTab?: WorkspaceTab;
+  onTabChange?: (tab: WorkspaceTab) => void;
   onUpdateQuizResults: (results: QuizResult) => void;
 }
 
 export const StudySessionView: React.FC<StudySessionViewProps> = ({
   session,
   initialTab = 'notes',
+  currentTab,
+  onTabChange,
   onUpdateQuizResults
 }) => {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(
-    initialTab || (session.results ? 'results' : 'notes')
+  const [internalTab, setInternalTab] = useState<WorkspaceTab>(
+    currentTab || initialTab || (session.results ? 'results' : 'notes')
   );
+
+  useEffect(() => {
+    if (currentTab) {
+      setInternalTab(currentTab);
+    }
+  }, [currentTab]);
+
+  const activeTab = currentTab || internalTab;
+
+  const handleTabSelect = (tab: WorkspaceTab) => {
+    setInternalTab(tab);
+    onTabChange?.(tab);
+  };
+
   const [showSourceModal, setShowSourceModal] = useState<boolean>(false);
 
   const handleStartQuiz = () => {
-    setActiveTab('quiz');
+    handleTabSelect('quiz');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSubmitQuiz = (results: QuizResult) => {
     onUpdateQuizResults(results);
-    setActiveTab('results');
+    handleTabSelect('results');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleRetakeQuiz = () => {
-    setActiveTab('quiz');
+    handleTabSelect('quiz');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleNavigateToSection = (sectionId: string) => {
-    setActiveTab('notes');
+    handleTabSelect('notes');
     setTimeout(() => {
       const elem = document.getElementById(sectionId);
       if (elem) {
@@ -64,34 +82,34 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
   };
 
   const handleReviewAllNotes = () => {
-    setActiveTab('notes');
+    handleTabSelect('notes');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-slate-50/50 pb-16">
+    <div className="min-h-[calc(100vh-4rem)] bg-slate-50/50 dark:bg-[#0b0f19] pb-16">
       {/* Session Breadcrumbs & Tab Bar */}
-      <div className="no-print bg-white border-b border-slate-200/80 sticky top-16 z-30 shadow-2xs backdrop-blur-md bg-white/90">
+      <div className="no-print bg-white/90 dark:bg-[#111827]/90 border-b border-slate-200/80 dark:border-slate-800/80 sticky top-16 z-30 shadow-2xs backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3">
             {/* Title & Metadata */}
             <div className="flex items-center gap-3 min-w-0">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 flex-shrink-0">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/80 flex-shrink-0">
                 {session.subject}
               </span>
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 truncate">
                 {session.title}
               </h2>
             </div>
 
             {/* Tab Navigation Buttons */}
-            <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-2xl border border-slate-200 self-start sm:self-auto">
+            <div className="flex items-center gap-1 p-1 bg-slate-100/90 dark:bg-[#182234] rounded-2xl border border-slate-200 dark:border-slate-700/60 self-start sm:self-auto">
               <button
-                onClick={() => setActiveTab('notes')}
+                onClick={() => handleTabSelect('notes')}
                 className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
                   activeTab === 'notes'
-                    ? 'bg-white text-indigo-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
@@ -99,27 +117,27 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
               </button>
 
               <button
-                onClick={() => setActiveTab('quiz')}
+                onClick={() => handleTabSelect('quiz')}
                 className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
                   activeTab === 'quiz'
-                    ? 'bg-white text-indigo-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <HelpCircle className="w-3.5 h-3.5" />
                 <span>Practice Quiz</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-indigo-100 text-indigo-700">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
                   {session.quiz.length}
                 </span>
               </button>
 
               {session.results && (
                 <button
-                  onClick={() => setActiveTab('results')}
+                  onClick={() => handleTabSelect('results')}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
                     activeTab === 'results'
-                      ? 'bg-white text-indigo-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <Award className="w-3.5 h-3.5 text-amber-500" />
@@ -127,10 +145,10 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
                   <span
                     className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
                       session.results.percentage >= 80
-                        ? 'bg-emerald-100 text-emerald-800'
+                        ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
                         : session.results.percentage >= 60
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-rose-100 text-rose-800'
+                        ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+                        : 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300'
                     }`}
                   >
                     {session.results.percentage}%
@@ -158,7 +176,7 @@ export const StudySessionView: React.FC<StudySessionViewProps> = ({
             quiz={session.quiz}
             lectureTitle={session.title}
             onSubmitQuiz={handleSubmitQuiz}
-            onBackToNotes={() => setActiveTab('notes')}
+            onBackToNotes={() => handleTabSelect('notes')}
           />
         )}
 

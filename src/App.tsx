@@ -1,11 +1,14 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { AppView, StudySession, WorkspaceTab, QuizResult } from './types';
+import { ThemeProvider } from './context/ThemeContext';
 import { Header } from './components/Header';
+import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
 import { UploadView } from './components/UploadView';
 import { ProcessingView } from './components/ProcessingView';
 import { StudySessionView } from './components/StudySessionView';
 import { ApiKeyModal } from './components/ApiKeyModal';
+import { WorkspaceDataModal } from './components/WorkspaceDataModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import {
   loadSessions,
@@ -21,7 +24,7 @@ export function App() {
   const [currentView, setCurrentView] = useState<AppView>('dashboard');
   const [sessions, setSessions] = useState<StudySession[]>([]);
   const [currentSession, setCurrentSession] = useState<StudySession | null>(null);
-  const [initialWorkspaceTab, setInitialWorkspaceTab] = useState<WorkspaceTab>('notes');
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<WorkspaceTab>('notes');
 
   // Processing state
   const [processingProgress, setProcessingProgress] = useState<number>(0);
@@ -29,8 +32,10 @@ export function App() {
   const [processingFileName, setProcessingFileName] = useState<string>('');
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // API Key modal
+  // Modals & Navigation Drawers
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
+  const [isWorkspaceDataModalOpen, setIsWorkspaceDataModalOpen] = useState<boolean>(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
 
   // Load persisted sessions on mount
   useEffect(() => {
@@ -42,11 +47,19 @@ export function App() {
     setCurrentView('dashboard');
     setCurrentSession(null);
     setUploadError(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateUpload = () => {
+    setCurrentSession(null);
+    setUploadError(null);
+    setCurrentView('upload');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenSession = (session: StudySession, tab: WorkspaceTab = 'notes') => {
     setCurrentSession(session);
-    setInitialWorkspaceTab(session.results ? 'results' : tab);
+    setActiveWorkspaceTab(session.results ? 'results' : tab);
     setCurrentView('workspace');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -61,11 +74,18 @@ export function App() {
     }
   };
 
-  const handleNewSession = () => {
-    setCurrentSession(null);
-    setUploadError(null);
-    setCurrentView('upload');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const handleNavigateWorkspaceTab = (tab: WorkspaceTab) => {
+    if (currentSession) {
+      setActiveWorkspaceTab(tab);
+      setCurrentView('workspace');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (sessions.length > 0) {
+      // If no session is active but sessions exist, open the most recent one
+      handleOpenSession(sessions[0], tab);
+    } else {
+      // Otherwise prompt with upload
+      handleNavigateUpload();
+    }
   };
 
   const handleStartDemo = async () => {
@@ -93,20 +113,18 @@ export function App() {
     await new Promise((r) => setTimeout(r, 300));
 
     const demoSession = getDemoSession();
-    // Add to sessions list
     const updated = saveSession(demoSession);
     setSessions(updated);
     setCurrentSession(demoSession);
-    setInitialWorkspaceTab('notes');
+    setActiveWorkspaceTab('notes');
     setCurrentView('workspace');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleProcessFile = async (file: File) => {
-    // 1. Immediately clear any existing session state to prevent stale data
     setCurrentSession(null);
     setUploadError(null);
-    setInitialWorkspaceTab('notes');
+    setActiveWorkspaceTab('notes');
 
     setProcessingFileName(file.name);
     setCurrentView('processing');
@@ -131,7 +149,7 @@ export function App() {
       const updated = saveSession(generated);
       setSessions(updated);
       setCurrentSession(generated);
-      setInitialWorkspaceTab('notes');
+      setActiveWorkspaceTab('notes');
       setCurrentView('workspace');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
@@ -154,64 +172,108 @@ export function App() {
     }
   };
 
+  const handleImportSessions = (importedSessions: StudySession[]) => {
+    importedSessions.forEach((s) => saveSession(s));
+    const refreshed = loadSessions();
+    setSessions(refreshed);
+    if (importedSessions.length > 0) {
+      setCurrentSession(importedSessions[0]);
+      setActiveWorkspaceTab('notes');
+      setCurrentView('workspace');
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
-      {/* Universal App Header */}
-      <Header
-        currentView={currentView}
-        currentSession={currentSession}
-        onNavigateDashboard={handleNavigateDashboard}
-        onStartDemo={handleStartDemo}
-        onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
-      />
+    <ThemeProvider>
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f19] text-slate-900 dark:text-slate-100 font-sans flex flex-col transition-colors duration-200">
+        {/* Global Header */}
+        <Header
+          currentView={currentView}
+          currentSession={currentSession}
+          onNavigateDashboard={handleNavigateDashboard}
+          onStartDemo={handleStartDemo}
+          onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+          onOpenWorkspaceDataModal={() => setIsWorkspaceDataModalOpen(true)}
+          onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+        />
 
-      {/* Main View Area */}
-      <main className="flex-1">
-        <ErrorBoundary onReset={handleNavigateDashboard}>
-          {currentView === 'dashboard' && (
-            <DashboardView
-              sessions={sessions}
-              onNewSession={handleNewSession}
-              onOpenSession={handleOpenSession}
-              onDeleteSession={handleDeleteSession}
-              onStartDemo={handleStartDemo}
-            />
-          )}
+        {/* Responsive Workspace Layout */}
+        <div className="flex-1 flex min-w-0 relative">
+          {/* Universal Study Workspace Sidebar */}
+          <Sidebar
+            currentView={currentView}
+            currentSession={currentSession}
+            activeWorkspaceTab={activeWorkspaceTab}
+            sessionsCount={sessions.length}
+            processingFileName={processingFileName}
+            isOpen={isSidebarOpen}
+            onClose={() => setIsSidebarOpen(false)}
+            onNavigateDashboard={handleNavigateDashboard}
+            onNavigateUpload={handleNavigateUpload}
+            onNavigateWorkspaceTab={handleNavigateWorkspaceTab}
+            onStartDemo={handleStartDemo}
+          />
 
-          {currentView === 'upload' && (
-            <UploadView
-              onProcessFile={handleProcessFile}
-              onStartDemo={handleStartDemo}
-              initialError={uploadError}
-              onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
-            />
-          )}
+          {/* Main Content Area (Offset by sidebar width on lg+ screens) */}
+          <main className="flex-1 lg:pl-64 min-w-0 transition-all duration-200 overflow-x-hidden flex flex-col">
+            <ErrorBoundary onReset={handleNavigateDashboard}>
+              {currentView === 'dashboard' && (
+                <DashboardView
+                  sessions={sessions}
+                  onNewSession={handleNavigateUpload}
+                  onOpenSession={handleOpenSession}
+                  onDeleteSession={handleDeleteSession}
+                  onStartDemo={handleStartDemo}
+                />
+              )}
 
-          {currentView === 'processing' && (
-            <ProcessingView
-              currentStepMessage={processingStep}
-              progressPercent={processingProgress}
-              fileName={processingFileName}
-            />
-          )}
+              {currentView === 'upload' && (
+                <UploadView
+                  onProcessFile={handleProcessFile}
+                  onStartDemo={handleStartDemo}
+                  initialError={uploadError}
+                  onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+                />
+              )}
 
-          {currentView === 'workspace' && currentSession && (
-            <StudySessionView
-              key={currentSession.id}
-              session={currentSession}
-              initialTab={initialWorkspaceTab}
-              onUpdateQuizResults={handleUpdateQuizResults}
-            />
-          )}
-        </ErrorBoundary>
-      </main>
+              {currentView === 'processing' && (
+                <ProcessingView
+                  currentStepMessage={processingStep}
+                  progressPercent={processingProgress}
+                  fileName={processingFileName}
+                />
+              )}
 
-      {/* Optional API Key Configuration Modal */}
-      <ApiKeyModal
-        isOpen={isApiKeyModalOpen}
-        onClose={() => setIsApiKeyModalOpen(false)}
-      />
-    </div>
+              {currentView === 'workspace' && currentSession && (
+                <StudySessionView
+                  key={currentSession.id}
+                  session={currentSession}
+                  initialTab={activeWorkspaceTab}
+                  currentTab={activeWorkspaceTab}
+                  onTabChange={(tab) => setActiveWorkspaceTab(tab)}
+                  onUpdateQuizResults={handleUpdateQuizResults}
+                />
+              )}
+            </ErrorBoundary>
+          </main>
+        </div>
+
+        {/* Optional Google Gemini Configuration Modal */}
+        <ApiKeyModal
+          isOpen={isApiKeyModalOpen}
+          onClose={() => setIsApiKeyModalOpen(false)}
+        />
+
+        {/* Workspace Data Modal (Export / Import Sessions) */}
+        <WorkspaceDataModal
+          isOpen={isWorkspaceDataModalOpen}
+          onClose={() => setIsWorkspaceDataModalOpen(false)}
+          sessions={sessions}
+          currentSession={currentSession}
+          onImportSessions={handleImportSessions}
+        />
+      </div>
+    </ThemeProvider>
   );
 }
 

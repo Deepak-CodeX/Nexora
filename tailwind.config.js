@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
@@ -22,6 +23,13 @@ export default {
           700: '#3538cd',
           800: '#2d31a6',
           900: '#282b85',
+        },
+        nexora: {
+          bg: '#0b0f19',
+          surface: '#111827',
+          elevated: '#182234',
+          border: '#1f293d',
+          accent: '#6366f1'
         }
       },
       animation: {
