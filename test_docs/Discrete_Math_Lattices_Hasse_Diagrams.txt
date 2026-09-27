@@ -1,0 +1,70 @@
+# Discrete Mathematics: Posets, Lattices and Hasse Diagrams
+Module 4: Order Theory and Algebraic Structures
+Course: CS201 Discrete Structures & Theory of Computation
+
+## 1. Partially Ordered Sets (Posets)
+A partially ordered set (or poset) is a mathematical system denoted by (S, R) or (P, <=), where S is a non-empty set and <= is a binary relation on S that satisfies three fundamental axioms:
+1. Reflexivity: For all a in S, a <= a.
+2. Anti-symmetry: For all a, b in S, if a <= b and b <= a, then a = b.
+3. Transitivity: For all a, b, c in S, if a <= b and b <= c, then a <= c.
+
+Common examples of posets include:
+- (Z, <=), the integers under the standard numerical less-than-or-equal-to relation.
+- (P(A), subseteq), the power set of any set A under the set inclusion relation.
+- (D_n, |), the set of positive integer divisors of n under the divisibility relation 'a divides b' (written a | b).
+
+## 2. Covering Relation and Hasse Diagrams
+Drawing full digraphs of partial order relations results in cluttered graphs with numerous self-loops (from reflexivity) and redundant edges (from transitivity). A Hasse Diagram is an economical, visual representation of a finite poset.
+
+Definition: In a poset (S, <=), an element y covers x (denoted x < y or x covers y) if x < y and there does not exist any element z in S such that x < z < y.
+To construct a Hasse Diagram:
+1. Delete all reflexivity loops (a -> a).
+2. Eliminate all transitive edges (if a < b and b < c, remove edge a -> c).
+3. Orient the diagram vertically such that if x < y, vertex y is positioned strictly above vertex x.
+4. Replace directed arrows with simple undirected upward line segments.
+
+Worked Example: Poset of Divisors of 12, D_12 = {1, 2, 3, 4, 6, 12} under divisibility:
+- 1 is the bottom element (divides all elements).
+- 2 and 3 cover 1.
+- 4 covers 2.
+- 6 covers 2 and 3.
+- 12 covers 4 and 6 (top element).
+The vertices are V = {1, 2, 3, 4, 6, 12}, and the covering edges are E = {(1,2), (1,3), (2,4), (2,6), (3,6), (4,12), (6,12)}.
+
+## 3. Upper Bounds, Lower Bounds, LUB and GLB
+Let (S, <=) be a poset and let A be a non-empty subset of S.
+- Upper Bound: An element u in S is an upper bound of A if for all a in A, a <= u.
+- Lower Bound: An element l in S is a lower bound of A if for all a in A, l <= a.
+- Least Upper Bound (LUB) or Supremum: An upper bound u* of A is called the least upper bound (or supremum) if u* <= u for every upper bound u of A. In algebraic terms, LUB(a, b) is called the Join operation and written as a v b.
+- Greatest Lower Bound (GLB) or Infimum: A lower bound l* of A is called the greatest lower bound (or infimum) if l <= l* for every lower bound l of A. In algebraic terms, GLB(a, b) is called the Meet operation and written as a ^ b.
+
+Uniqueness Theorem: If a least upper bound or greatest lower bound of a subset exists in a poset, it is unique (guaranteed by anti-symmetry).
+
+## 4. Definition of a Lattice
+Definition: A poset (L, <=) is called a Lattice if every pair of elements {a, b} in L has both:
+1. A unique Least Upper Bound (LUB), denoted as Join: a v b = sup({a, b}).
+2. A unique Greatest Lower Bound (GLB), denoted as Meet: a ^ b = inf({a, b}).
+
+If any pair of elements fails to possess a unique LUB or unique GLB within L, the poset is NOT a lattice.
+
+Properties of Lattice Operations:
+For all elements a, b, c in a lattice (L, <=, v, ^):
+- Idempotent Laws: a v a = a, and a ^ a = a.
+- Commutative Laws: a v b = b v a, and a ^ b = b ^ a.
+- Associative Laws: (a v b) v c = a v (b v c), and (a ^ b) ^ c = a ^ (b ^ c).
+- Absorption Laws: a v (a ^ b) = a, and a ^ (a v b) = a.
+
+Bounded Lattices: A lattice L is bounded if it has a global least element (denoted 0) and a global greatest element (denoted 1) such that for all a in L, 0 <= a <= 1.
+
+## 5. Systematic Procedure: Verifying if a Poset is a Lattice
+To determine whether a finite poset represented by a Hasse diagram is a lattice:
+Step 1: Check for unique global bounds. A finite lattice must possess a single unique minimal element (bottom 0) and a single unique maximal element (top 1). If there are multiple incomparable minimal or maximal elements, it immediately fails to be a lattice.
+Step 2: Inspect every pair of non-comparable elements {x, y}.
+Step 3: For each non-comparable pair, find the set of all common upper bounds U = {u in S | x <= u and y <= u}. Verify that U has a single least element. If there are two or more minimal upper bounds with no single least upper bound, the LUB does not exist; conclude NOT a lattice.
+Step 4: For each non-comparable pair, find the set of all common lower bounds W = {w in S | w <= x and w <= y}. Verify that W has a single greatest element. If there are multiple maximal lower bounds, the GLB does not exist; conclude NOT a lattice.
+Step 5: If every pair satisfies both steps 3 and 4, conclude that the poset IS a lattice.
+
+## 6. Common Student Pitfalls and Exam Traps
+1. Maximal Element vs Greatest Element: A maximal element has no element strictly greater than it; a greatest element is greater than or equal to ALL elements. A poset can have multiple maximal elements, but at most one greatest element. Lattices must have a unique greatest element.
+2. Transitivity Error in Hasse Diagrams: Never draw lines between vertices that have intermediate covering elements. Doing so violates the definition of a Hasse diagram.
+3. Multiple Upper Bounds Trap: Having upper bounds does NOT mean a pair has a least upper bound. If elements 4 and 6 both have upper bounds 12 and 24, but neither 12 <= 24 nor 24 <= 12, then no unique LUB exists in that sub-poset.

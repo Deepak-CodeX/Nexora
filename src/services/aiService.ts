@@ -9,6 +9,10 @@ import type {
   AcademicQuestion
 } from '../types';
 import { chunkDocumentText } from './documentHierarchyService.ts';
+import {
+  buildKnowledgeIntelligence,
+  projectConceptGraphToRevisionNotes
+} from './knowledgeIntelligenceService.ts';
 
 // Clean AI Service Boundary Contracts for Academic OS
 export interface KnowledgeExtractionResult {
@@ -100,13 +104,34 @@ export async function generateStudySession(input: GenerateSessionInput): Promise
   console.log('[Nexora Pipeline] Generated questions count:', generatedData.quiz.length);
   console.log('[Nexora Pipeline] Generated key concepts count:', generatedData.notes.keyConcepts.length);
 
-  onProgress?.('Finalizing study session & mapping learning objectives...', 95);
-  await delay(400);
+  onProgress?.('Finalizing study session & mapping knowledge graph...', 92);
+  await delay(300);
+
+  const sessionId = 'session-' + Date.now();
+  const chunks = chunkDocumentText(sessionId, extractedText);
+
+  // Phase 4B: Build Knowledge Intelligence graph (Concepts, Topics, Procedures, Formulas, Visual Descriptors)
+  let conceptGraph = undefined;
+  let topicGraph = undefined;
+  try {
+    const kiResult = await buildKnowledgeIntelligence(
+      sessionId,
+      title,
+      extractedText,
+      chunks,
+      (!forceOffline && resolvedKey.length > 10) ? resolvedKey : undefined
+    );
+    conceptGraph = kiResult.conceptGraph;
+    topicGraph = kiResult.topicGraph;
+    // Enrich revision notes with deep concept definitions, worked examples, procedures, and exam essentials
+    generatedData.notes = projectConceptGraphToRevisionNotes(conceptGraph, generatedData.notes);
+    console.log('[Nexora Pipeline] Knowledge Intelligence synthesized:', conceptGraph.concepts.length, 'rich concepts,', conceptGraph.edges.length, 'edges');
+  } catch (kiError) {
+    console.warn('[Nexora Pipeline] Knowledge Intelligence extraction warning (graceful fallback):', kiError);
+  }
 
   onProgress?.('Study session ready!', 100);
   await delay(200);
-
-  const sessionId = 'session-' + Date.now();
 
   return {
     id: sessionId,
@@ -118,6 +143,8 @@ export async function generateStudySession(input: GenerateSessionInput): Promise
     extractedContent: extractedText,
     notes: generatedData.notes,
     quiz: generatedData.quiz,
+    conceptGraph,
+    topicGraph,
     createdAt: 'Just now'
   };
 }

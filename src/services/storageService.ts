@@ -10,6 +10,10 @@ import type {
   AcademicDocument,
   DocumentChunk,
   AcademicQuestion,
+  ConceptGraph,
+  RichConcept,
+  ConceptGraphEdge,
+  TopicGraph,
   IStorageService
 } from '../types';
 import { INITIAL_RECENT_SESSIONS, DEMO_LECTURE_SESSION } from './demoData.ts';
@@ -181,6 +185,37 @@ class StorageServiceImpl implements IStorageService {
     return dbAdapter.getAll<AcademicQuestion>(STORES.QUESTION_BANK);
   }
 
+  public async saveConceptGraph(conceptGraph: ConceptGraph): Promise<void> {
+    if (!conceptGraph || !conceptGraph.documentId) return;
+    
+    // Save concepts
+    if (conceptGraph.concepts && conceptGraph.concepts.length > 0) {
+      await dbAdapter.putBatch(STORES.KNOWLEDGE_CONCEPTS, conceptGraph.concepts);
+    }
+    
+    // Save edges
+    if (conceptGraph.edges && conceptGraph.edges.length > 0) {
+      await dbAdapter.putBatch(STORES.CONCEPT_GRAPH_EDGES, conceptGraph.edges);
+    }
+  }
+
+  public async getConceptGraph(documentId: string): Promise<ConceptGraph | null> {
+    const concepts = await dbAdapter.getByIndex<RichConcept>(STORES.KNOWLEDGE_CONCEPTS, 'documentId', documentId);
+    if (!concepts || concepts.length === 0) {
+      // Check if session in memory/cache has it
+      const sessions = loadSessions();
+      const match = sessions.find((s) => s.id === documentId);
+      return match?.conceptGraph || null;
+    }
+    const edges = await dbAdapter.getByIndex<ConceptGraphEdge>(STORES.CONCEPT_GRAPH_EDGES, 'documentId', documentId);
+    return {
+      documentId,
+      concepts,
+      edges: edges || [],
+      extractedAt: new Date().toISOString()
+    };
+  }
+
   public async saveStudySession(session: StudySession): Promise<void> {
     saveSession(session);
     await dbAdapter.put(STORES.STUDY_SESSIONS, session);
@@ -274,6 +309,11 @@ export function saveSession(newSession: StudySession): StudySession[] {
       newSession.notes
     );
     storageService.saveDocumentHierarchy(docHierarchy, chunks).catch(() => {});
+  }
+
+  // Background concept graph saving
+  if (newSession.conceptGraph) {
+    storageService.saveConceptGraph(newSession.conceptGraph).catch(() => {});
   }
 
   return updated;

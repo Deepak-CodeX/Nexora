@@ -338,16 +338,28 @@ export const RevisionNotesView: React.FC<RevisionNotesViewProps> = ({
                     id={concept.id}
                     className="bg-white dark:bg-[#111827] p-5 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 shadow-xs transition-all space-y-2"
                   >
-                    <div className="flex items-center justify-between">
-                      <h4 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                        {concept.title}
-                      </h4>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                          {concept.title}
+                        </h4>
+                        {concept.visualFamily && concept.visualFamily !== 'NONE' && (
+                          <Badge variant="primary" size="xs">
+                            {concept.visualFamily.replace('_', ' ')}
+                          </Badge>
+                        )}
+                        {concept.importance && (
+                          <Badge variant="neutral" size="xs">
+                            {concept.importance}
+                          </Badge>
+                        )}
+                      </div>
                       <span
                         onClick={() => {
                           setHighlightedSource(concept.sourceReference);
                           onOpenSourceInspector();
                         }}
-                        className="cursor-pointer px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-300 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition-colors"
+                        className="cursor-pointer px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-300 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition-colors flex-shrink-0"
                         title="Click to view source reference"
                       >
                         {concept.sourceReference}
@@ -356,6 +368,19 @@ export const RevisionNotesView: React.FC<RevisionNotesViewProps> = ({
                     <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                       {concept.summary}
                     </p>
+                    {concept.relatedConcepts && concept.relatedConcepts.length > 0 && (
+                      <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-100 dark:border-slate-800/60">
+                        <span className="text-[10px] font-semibold text-slate-400">Related:</span>
+                        {concept.relatedConcepts.map((rel, rIdx) => (
+                          <span
+                            key={rIdx}
+                            className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-1.5 py-0.5 rounded font-medium"
+                          >
+                            {rel}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

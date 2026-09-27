@@ -37,7 +37,7 @@ async function runTests() {
   delete process.env.VITE_GEMINI_API_KEY;
 
   let passedTests = 0;
-  let totalTests = 7;
+  let totalTests = 8;
 
   try {
   // -------------------------------------------------------------
@@ -620,6 +620,140 @@ async function runTests() {
   console.log('✓ DomainEngineRegistry and evaluation contract verified for future Code Studio integration');
 
   console.log('✓ TEST G PASSED: Phase 4A Core Foundation architecture verified.\n');
+  passedTests++;
+
+  // -------------------------------------------------------------
+  // TEST H: PHASE 4B KNOWLEDGE INTELLIGENCE VERIFICATION
+  // -------------------------------------------------------------
+  console.log('=== TEST H: PHASE 4B KNOWLEDGE INTELLIGENCE (Lattices & Hasse Diagrams Benchmark) ===');
+
+  const {
+    buildKnowledgeIntelligence,
+    projectConceptGraphToRevisionNotes,
+    validateProvenanceAndGrounding
+  } = await import('./src/services/knowledgeIntelligenceService.ts');
+
+  // H.1: Primary Validation Document: Lattices and Hasse Diagrams
+  const discreteMathFilePath = path.join(process.cwd(), 'test_docs', 'Discrete_Math_Lattices_Hasse_Diagrams.txt');
+  const discreteMathFile = new MockFile(discreteMathFilePath) as unknown as File;
+  const docH = await extractTextFromFile(discreteMathFile);
+  console.log(`✓ Benchmark document loaded: "${docH.title}" (${docH.extractedText.length} chars)`);
+
+  const chunksH = chunkDocumentText('doc_lattices_01', docH.extractedText);
+  if (chunksH.length === 0) {
+    throw new Error('Test H.1 Failed: No chunks produced for benchmark document');
+  }
+
+  // H.2: Knowledge Intelligence Engine execution
+  const ki = await buildKnowledgeIntelligence('doc_lattices_01', docH.title, docH.extractedText, chunksH);
+  const { conceptGraph, topicGraph } = ki;
+
+  console.log(`✓ Extracted ${topicGraph.topics.length} topics and ${conceptGraph.concepts.length} rich concepts`);
+
+  // H.3: Requirement 6 Verification: Required concepts recognized
+  // (Poset, Partial Order, Upper Bound, Lower Bound, Least Upper Bound, Greatest Lower Bound, Join, Meet, Lattice, Hasse Diagram, lattice verification procedure)
+  const conceptNames = conceptGraph.concepts.map((c) => c.name.toLowerCase());
+  const requiredConceptKeys = [
+    'poset',
+    'partial order',
+    'upper bound',
+    'lower bound',
+    'least upper bound',
+    'greatest lower bound',
+    'join',
+    'meet',
+    'lattice',
+    'hasse diagram',
+    'verification procedure'
+  ];
+
+  for (const key of requiredConceptKeys) {
+    const found = conceptNames.some((cn) => cn.includes(key));
+    if (!found) {
+      throw new Error(`Test H.3 Failed: Missing required benchmark concept matching "${key}"`);
+    }
+  }
+  console.log(`✓ All 11 required core academic concepts recognized from benchmark document`);
+
+  // H.4: Concept Enrichment Verification (Definitions, Formulas, Notation, Procedures, Worked Examples)
+  const latticeConcept = conceptGraph.concepts.find(
+    (c) => c.name.toLowerCase().includes('lattice') && !c.name.toLowerCase().includes('verification')
+  );
+  if (!latticeConcept || !latticeConcept.definition || !latticeConcept.formalDefinition) {
+    throw new Error('Test H.4 Failed: Lattice concept lacks formal definition');
+  }
+  if (!latticeConcept.notation || (!latticeConcept.notation.includes('v') && !latticeConcept.notation.includes('^'))) {
+    throw new Error('Test H.4 Failed: Lattice concept lacks mathematical notation');
+  }
+
+  const procedureConcept = conceptGraph.concepts.find((c) => c.procedures && c.procedures.length > 0);
+  if (!procedureConcept || !procedureConcept.procedures || procedureConcept.procedures[0].steps.length < 3) {
+    throw new Error('Test H.4 Failed: Academic verification procedure steps missing or incomplete');
+  }
+  console.log(`✓ Academic procedure extracted: "${procedureConcept.procedures[0].title}" with ${procedureConcept.procedures[0].steps.length} steps`);
+
+  const workedExampleConcept = conceptGraph.concepts.find((c) => c.workedExamples && c.workedExamples.length > 0);
+  if (!workedExampleConcept || !workedExampleConcept.workedExamples) {
+    throw new Error('Test H.4 Failed: Worked example missing');
+  }
+  console.log(`✓ Worked example extracted: "${workedExampleConcept.workedExamples[0].problemPrompt}" with ${workedExampleConcept.workedExamples[0].steps.length} steps`);
+
+  // H.5: Structured HASSE_DIAGRAM Visual Descriptor Detection (Requirement 7)
+  const hasseConcept = conceptGraph.concepts.find((c) => c.visualizationDescriptor?.visualFamily === 'HASSE_DIAGRAM');
+  if (!hasseConcept || !hasseConcept.visualizationDescriptor) {
+    throw new Error('Test H.5 Failed: HASSE_DIAGRAM visualization descriptor not synthesized');
+  }
+  const vd = hasseConcept.visualizationDescriptor;
+  if (!vd.structuredData || !vd.structuredData.nodes || vd.structuredData.nodes.length < 4 || !vd.structuredData.edges || vd.structuredData.edges.length < 3) {
+    throw new Error('Test H.5 Failed: HASSE_DIAGRAM descriptor lacks structured nodes/edges contract');
+  }
+  console.log(`✓ Structured HASSE_DIAGRAM descriptor detected: ${vd.structuredData.nodes.length} nodes, ${vd.structuredData.edges.length} edges`);
+
+  // H.6: Provenance & Grounding Validation (Requirement 5)
+  const validation = validateProvenanceAndGrounding(conceptGraph, chunksH);
+  if (!validation.isValid || validation.invalidConceptIds.length > 0) {
+    throw new Error(`Test H.6 Failed: Concept provenance validation failed for: ${validation.invalidConceptIds.join(', ')}`);
+  }
+  console.log(`✓ 100% Provenance Grounding confirmed: All ${conceptGraph.concepts.length} concepts trace directly to document chunks`);
+
+  // H.7: Concept Graph Edge & Relationship Extraction
+  if (conceptGraph.edges.length < 4) {
+    throw new Error(`Test H.7 Failed: Concept graph relationships insufficient (${conceptGraph.edges.length} edges)`);
+  }
+  console.log(`✓ Concept graph edges verified (${conceptGraph.edges.length} semantic relationships: prerequisites, subconcepts, contrasts)`);
+
+  // H.8: Persistence & Recovery in StorageService (IndexedDB v2 + In-Memory fallback)
+  await storageService.saveConceptGraph(conceptGraph);
+  const retrievedGraph = await storageService.getConceptGraph('doc_lattices_01');
+  if (!retrievedGraph || retrievedGraph.concepts.length !== conceptGraph.concepts.length) {
+    throw new Error('Test H.8 Failed: ConceptGraph persistence & retrieval mismatch in storageService');
+  }
+  console.log(`✓ ConceptGraph persisted and retrieved successfully (${retrievedGraph.concepts.length} concepts from IndexedDB store)`);
+
+  // H.9: Backward-Compatible Projection to RevisionNotes
+  const projectedNotes = projectConceptGraphToRevisionNotes(conceptGraph);
+  if (projectedNotes.keyConcepts.length < 5 || projectedNotes.definitions.length < 4 || projectedNotes.coreExplanations.length < 3) {
+    throw new Error('Test H.9 Failed: Projected RevisionNotes missing core knowledge sections');
+  }
+  console.log(`✓ Backward-compatible projection verified: ${projectedNotes.keyConcepts.length} key concepts, ${projectedNotes.definitions.length} definitions, ${projectedNotes.coreExplanations.length} core explanations`);
+
+  // H.10: End-to-end Study Session Generation with Phase 4B Knowledge Intelligence
+  const fullSession = await generateStudySession({
+    title: docH.title,
+    extractedText: docH.extractedText,
+    fileName: docH.fileName,
+    fileSize: docH.fileSize,
+    pageCount: docH.pageCount
+  });
+  if (!fullSession.conceptGraph || fullSession.conceptGraph.concepts.length < 5) {
+    throw new Error('Test H.10 Failed: Full study session does not include Phase 4B conceptGraph');
+  }
+  if (!fullSession.quiz || fullSession.quiz.length < 5) {
+    throw new Error('Test H.10 Failed: Full study session lacks generated quiz');
+  }
+  console.log(`✓ Full Study Session generated with Concept Graph (${fullSession.conceptGraph.concepts.length} concepts) and Quiz (${fullSession.quiz.length} questions)`);
+
+  console.log('✓ TEST H PASSED: Phase 4B Knowledge Intelligence layer fully operational and validated.\n');
   passedTests++;
 
   console.log('====================================================');

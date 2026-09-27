@@ -4,13 +4,16 @@
  */
 
 export const DB_NAME = 'nexora_academic_os';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const STORES = {
   DOCUMENTS: 'documents',
   DOCUMENT_CHUNKS: 'document_chunks',
   QUESTION_BANK: 'question_bank',
-  STUDY_SESSIONS: 'study_sessions'
+  STUDY_SESSIONS: 'study_sessions',
+  KNOWLEDGE_CONCEPTS: 'knowledge_concepts',
+  CONCEPT_GRAPH_EDGES: 'concept_graph_edges',
+  TOPIC_GRAPHS: 'topic_graphs'
 } as const;
 
 export type StoreName = (typeof STORES)[keyof typeof STORES];
@@ -70,6 +73,29 @@ class IndexedDbAdapter {
           if (!db.objectStoreNames.contains(STORES.STUDY_SESSIONS)) {
             const sessStore = db.createObjectStore(STORES.STUDY_SESSIONS, { keyPath: 'id' });
             sessStore.createIndex('createdAt', 'createdAt', { unique: false });
+          }
+
+          // 5. Knowledge Concepts Store (Phase 4B Deep Academic Knowledge Model)
+          if (!db.objectStoreNames.contains(STORES.KNOWLEDGE_CONCEPTS)) {
+            const conceptStore = db.createObjectStore(STORES.KNOWLEDGE_CONCEPTS, { keyPath: 'id' });
+            conceptStore.createIndex('documentId', 'documentId', { unique: false });
+            conceptStore.createIndex('topicId', 'topicId', { unique: false });
+            conceptStore.createIndex('moduleId', 'moduleId', { unique: false });
+            conceptStore.createIndex('academicImportance', 'academicImportance', { unique: false });
+          }
+
+          // 6. Concept Graph Edges Store (Topology & Prerequisites)
+          if (!db.objectStoreNames.contains(STORES.CONCEPT_GRAPH_EDGES)) {
+            const edgeStore = db.createObjectStore(STORES.CONCEPT_GRAPH_EDGES, { keyPath: 'id' });
+            edgeStore.createIndex('documentId', 'documentId', { unique: false });
+            edgeStore.createIndex('fromConceptId', 'fromConceptId', { unique: false });
+            edgeStore.createIndex('toConceptId', 'toConceptId', { unique: false });
+          }
+
+          // 7. Topic Graphs Store (Curriculum Roadmaps)
+          if (!db.objectStoreNames.contains(STORES.TOPIC_GRAPHS)) {
+            const topicGraphStore = db.createObjectStore(STORES.TOPIC_GRAPHS, { keyPath: 'id' });
+            topicGraphStore.createIndex('documentId', 'documentId', { unique: false });
           }
         };
 

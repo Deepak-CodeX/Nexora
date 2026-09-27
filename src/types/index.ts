@@ -3,6 +3,10 @@ export interface KeyConcept {
   title: string;
   summary: string;
   sourceReference: string;
+  category?: string;
+  visualFamily?: string;
+  importance?: 'foundational' | 'core' | 'advanced';
+  relatedConcepts?: string[];
 }
 
 export interface Definition {
@@ -111,12 +115,17 @@ export interface StudySession {
   results?: QuizResult;
   learningState?: SessionLearningState;
   createdAt: string;
-  // Phase 4A: Optional link to full hierarchical academic document
+  // Phase 4A & 4B: Optional links to full hierarchical academic document & concept graph
   documentHierarchyId?: string;
+  conceptGraph?: ConceptGraph;
+  topicGraph?: TopicGraph;
 }
 
 export type AppView = 'dashboard' | 'upload' | 'processing' | 'workspace';
 export type WorkspaceTab = 'notes' | 'quiz' | 'results';
+
+// Re-export Phase 4B Knowledge Intelligence Types
+export * from './knowledge';
 
 // ============================================================================
 // PHASE 4A: DECOUPLED ACADEMIC OS DOMAIN MODELS
@@ -300,8 +309,11 @@ export interface IStorageService {
   getDocumentHierarchy(docId: string): Promise<{ document: AcademicDocument; chunks: DocumentChunk[] } | null>;
   saveAcademicQuestions(questions: AcademicQuestion[]): Promise<void>;
   getAcademicQuestions(documentId?: string, topicId?: string): Promise<AcademicQuestion[]>;
+  saveConceptGraph(conceptGraph: ConceptGraph): Promise<void>;
+  getConceptGraph(documentId: string): Promise<ConceptGraph | null>;
   saveStudySession(session: StudySession): Promise<void>;
   getStudySessions(): Promise<StudySession[]>;
   deleteStudySession(id: string): Promise<void>;
 }
+
 
